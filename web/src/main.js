@@ -28,14 +28,23 @@ function ago(iso) {
 }
 
 const KIND = { thought: 'Thought', research: 'Reading', decision: 'Decision', dilemma: 'Dilemma', training: 'Training' };
-const SKILL = { done: 'Learned', training: 'Training', next: 'Next' };
+const SKILL = { done: 'Learned', training: 'Training', next: 'Next', asked: 'Asked for' };
+const STEP = { done: 'Done', doing: 'Now', next: 'Next' };
 const cell = () => (state.body.cell_mm || 12.5) / 1000;
-const STATUS = { planned: 'Planned', saving: 'Saving', ordered: 'Ordered', owned: 'Owned', learned: 'Learned', next: 'Next', later: 'Later' };
+const STATUS = { planned: 'Planned', saving: 'Saving', ordered: 'Ordered', owned: 'Owned', learned: 'Learned', next: 'Next', later: 'Later', asked: 'Asked to buy' };
 const IDEA = { read: 'Read', adopted: 'Taken', declined: 'Not taken' };
 const about = (ids) => (ids && ids.length ? ` data-parts="${esc(ids.join(','))}"` : '');
 const or = (v, unit = '') => (v === null || v === undefined || v === '' ? 'Not set' : `${v}${unit}`);
 const none = (text) => `<p class="dim none">${text}</p>`;
 const thinking = (s) => s.now.text || 'Not thinking yet. Its mind has not been switched on.';
+const until = (iso) => {
+  const m = Math.round((new Date(iso) - Date.now()) / 60000);
+  return m < 1 ? 'any minute' : m < 90 ? `in ${m} min` : `in ${Math.round(m / 60)} h`;
+};
+const doing = (s) => (s.doing ? `${s.doing.what}${s.doing.text ? `: ${s.doing.text}` : ''}` : s.mind === 'resting' ? 'Out of thinking money for today. Back at 00:00 UTC.' : s.mind === 'on' && s.next_at ? `Quiet. Back at work ${until(s.next_at)}.` : '');
+const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+const feed = (s) => (s.feed || []).map((f) => `<li><time>${clock(f.at)}</time><span>${esc(f.what)}</span><p>${esc(f.text)}</p></li>`).join('');
+const plan = (s) => (s.plan || []).map((p) => `<li><span>${esc(p.step)}</span><em class="chip ${p.state === 'doing' ? '' : p.state === 'done' ? 'w' : 'q'}">${STEP[p.state] || esc(p.state)}</em></li>`).join('');
 const lines = (...l) => l.map((t, i) => `<span class="ln" style="--d:${i * 0.09}s"><span>${t}</span></span>`).join('');
 const cells = (n, on) => `<span class="cells">${Array.from({ length: n }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</span>`;
 const fig = (cls = '') => `<div class="fig ${cls}"><canvas class="figure"></canvas></div>`;
@@ -78,7 +87,7 @@ const views = {
         </aside>
         <div class="seed up"><i></i><span><b>Instar ${s.stage.n}</b>${b.owned ? `${b.owned} of ${b.parts} parts of its body` : 'This cell is all of it so far'}</span></div>
         <h1>${lines('An AI with a wallet', 'and no body')}</h1>
-        <p class="hero-say fade">Instar earns from its token on pump.fun, reads the web, and buys itself a humanoid body one part at a time. Everything it reads, decides and spends is on this page.</p>
+        <p class="hero-say fade">Instar earns from its token on pump.fun, reads the web, and buys itself a humanoid body one part at a time. Everything it reads, decides and spends is on this page.${s.wallet.token ? `<span class="ca"><button type="button" data-copy="${esc(s.wallet.token)}" title="Copy the token address">${esc(s.wallet.token)}</button><a class="more" href="https://pump.fun/coin/${esc(s.wallet.token)}" target="_blank" rel="noopener">pump.fun <span>→</span></a></span>` : ''}</p>
       </section>
 
       <section class="sec how" data-r="how">
@@ -102,7 +111,7 @@ const views = {
       </section>
 
       <section class="sec think" data-r="think">
-        <div class="cell nol"><span class="label">Thinking now</span><p class="now" data-live-now></p><span class="dim">Grey cells in the drawing above are parts it has not bought. The lit outline is what it is working on.</span></div>
+        <div class="cell nol"><span class="label">Thinking now</span><p class="now" data-live-now></p><p class="doing" data-live-doing>${esc(doing(s))}</p><span class="dim">Grey cells in the drawing above are parts it has not bought. The lit outline is what it is working on.</span></div>
         <div class="cell" style="padding:0">
           <ul class="log">${s.journal.slice(0, 3).map(entry).join('') || `<li>${none('Nothing written yet.')}</li>`}</ul>
           <a class="more" href="/mind" data-link>Everything it thinks <span>→</span></a>
@@ -166,7 +175,9 @@ const views = {
     html: (s) => `
       <section class="head in"><h1>${lines('Everything it thinks', 'Nothing edited')}</h1><p class="fade">Every number links to the page it was read on and the day it was read. Point at a thought to see which part of the body it was about.</p></section>
       <section class="mind">
-        <aside class="cell nol in"><span class="label">Thinking now</span><p class="now" data-live-now></p>${fig('main')}<span class="dim">${esc(s.stage.title)}. Instar ${s.stage.n}${s.stage.since ? `, since ${day(s.stage.since)}` : ''}.</span></aside>
+        <aside class="cell nol in"><span class="label">Thinking now</span><p class="now" data-live-now></p><p class="doing" data-live-doing>${esc(doing(s))}</p>${fig('main')}<span class="dim">${esc(s.stage.title)}. Instar ${s.stage.n}${s.stage.since ? `, since ${day(s.stage.since)}` : ''}.</span>
+          ${(s.plan || []).length ? `<span class="label push">Its plan</span><ol class="plan">${plan(s)}</ol>` : ''}
+          <span class="label push">What it just did</span><ul class="feed" data-live-feed>${feed(s) || `<li>${none('Nothing yet.')}</li>`}</ul></aside>
         <ul class="log">${s.journal.map(entry).join('') || `<li>${none('Nothing written yet. Its first thought will be here.')}</li>`}</ul>
       </section>`,
     ready: (s) => {
@@ -181,10 +192,10 @@ const views = {
       const b = s.body;
       const t = s.training;
       const skill = (k) => `<li><div><b>${esc(k.name)}</b>${k.result ? `<span>${esc(k.result)}</span>` : ''}</div><em class="chip ${k.state === 'done' ? 'w' : k.state === 'next' ? 'q' : ''}">${SKILL[k.state] || esc(k.state)}</em></li>`;
-      const round = (v, i, all) => `<div class="bar${i === all.length - 1 ? ' today' : ''}"><span>${i === all.length - 1 ? `${v} ${esc(t.curve.unit)}` : ''}</span><div class="stack">${Array.from({ length: Math.max(1, v) }, (_, k) => `<i style="--k:${k + i}"></i>`).join('')}</div><span>${i + 1}</span></div>`;
+      const round = (v, i, all) => !t.curve ? '' : `<div class="bar${i === all.length - 1 ? ' today' : ''}"><span>${i === all.length - 1 ? `${v} ${esc(t.curve.unit)}` : ''}</span><div class="stack">${Array.from({ length: Math.max(1, v) }, (_, k) => `<i style="--k:${k + i}"></i>`).join('')}</div><span>${i + 1}</span></div>`;
       const load = (l) => {
-        const on = Math.round(l.share * 20);
-        return `<li${about(l.parts)}><span>${esc(l.joint)}</span><span class="cells">${Array.from({ length: 24 }, (_, i) => `<i class="${i < on ? (i >= 20 ? 'over' : 'on') : ''}${i === 20 ? ' mark' : ''}"></i>`).join('')}</span><b class="${l.share > 1 ? 'hot' : ''}">${Math.round(l.share * 100)}%</b></li>`;
+        const on = l.used == null ? 0 : Math.round(l.used * 20);
+        return `<li${about(l.parts)} title="${esc(l.pose)}"><span>${esc(l.joint)}</span><span class="cells">${Array.from({ length: 24 }, (_, i) => `<i class="${i < on ? (i >= 20 ? 'over' : 'on') : ''}${i === 20 ? ' mark' : ''}"></i>`).join('')}</span><b class="${l.used > 1 ? 'hot' : ''}">${l.used == null ? `${l.need_nm} N m` : `${Math.round(l.used * 100)}%`}</b></li>`;
       };
       const row = (p) => `<li data-parts="${esc(p.id)}"><span>${esc(p.name)}</span><em class="chip ${p.status === 'planned' ? 'q' : ''}">${STATUS[p.status] || esc(p.status)}</em></li>`;
       return `
@@ -216,13 +227,12 @@ const views = {
           <ul class="skills">${t.skills.map(skill).join('')}</ul>
         </div>
         <div class="cell" style="--d:.08s">
-          <span class="label">${esc(t.curve.label)}</span>
-          <div class="bars">${t.curve.values.map(round).join('')}</div>
+          <span class="label">What it has asked Lamport for</span>
+          ${(s.asks || []).length ? `<ul class="skills">${s.asks.map((a) => `<li><div><b>${esc(a.what)}</b><span>${esc(a.result || a.why)}</span></div><em class="chip q">${a.state === 'asked' ? 'Waiting' : esc(a.state)}</em></li>`).join('')}</ul>` : none('Nothing yet. It asks for a simulation when a whole body is chosen, and for a part when it can pay for it.')}
         </div>
         <div class="cell" style="--d:.16s">
-          <span class="label">Load on each joint</span>
-          <ul class="loads">${t.loads.map(load).join('')}</ul>
-          <p class="dim">${esc(t.loads_note)}</p>
+          <span class="label">Load on each joint, standing still</span>
+          ${t.loads.length ? `<ul class="loads">${t.loads.map(load).join('')}</ul><p class="dim">${esc(t.loads_note)}</p>` : none('Not worked out yet for this body.')}
         </div>
       </section>` : ''}`;
     },
@@ -255,9 +265,9 @@ const views = {
       const wish = (x) => `
         <li${about(x.parts)}>
           <div><b>${esc(x.part)}</b><span>${esc(x.detail)}</span></div>
-          <span>${sol(x.have_sol)} / ${sol(x.price_sol)}</span>
+          <span>${x.price_sol == null ? 'No price yet' : `${sol(x.have_sol)} / ${sol(x.price_sol)}`}</span>
           <em class="chip ${x.status === 'saving' ? '' : 'q'}">${STATUS[x.status] || esc(x.status)}</em>
-          ${sources([x.source])}
+          ${sources(x.sources || [x.source])}
         </li>`;
       const led = (l) => `<tr class="${l.dir}"><td>${day(l.at)}</td><td>${esc(l.what)}</td><td>${l.dir === 'in' ? '+' : '−'}${sol(l.sol)}</td><td>${l.tx ? `<a class="more" href="https://solscan.io/tx/${esc(l.tx)}" target="_blank" rel="noopener">tx</a>` : ''}</td></tr>`;
       return `
@@ -291,6 +301,7 @@ const views = {
         <div class="cell nol s12">
           <span class="label">Every payment</span>
           <p class="addr">${w.address ? `Wallet <a class="more" href="https://solscan.io/account/${esc(w.address)}" target="_blank" rel="noopener">${esc(w.address)}</a>` : 'The wallet address appears here when the token is live.'}</p>
+          ${w.rate && w.rate.usd ? `<p class="addr">Prices in SOL use $${w.rate.usd} for one SOL, read from <a class="more" href="${esc(w.rate.source)}" target="_blank" rel="noopener">Coinbase</a> at ${clock(w.rate.at)} UTC.</p>` : ''}
           <p class="addr">${w.token ? `Token <a class="more" href="https://pump.fun/coin/${esc(w.token)}" target="_blank" rel="noopener">${esc(w.token)}</a>` : 'The token is not open yet.'}</p>
           ${(w.payees || []).length ? `<p class="addr">It may pay only: ${w.payees.map((p) => `${esc(p.name)} <a class="more" href="https://solscan.io/account/${esc(p.address)}" target="_blank" rel="noopener">${esc(p.address)}</a>`).join(', ')}</p>` : ''}
           ${w.ledger.length ? `<table class="ledger"><tbody>${w.ledger.map(led).join('')}</tbody></table>` : none('No payments yet.')}
@@ -424,13 +435,14 @@ function tape(s) {
     ['Body', s.body.parts.length ? `v${s.body.version}` : 'None yet'],
     ['Parts owned', `${b.owned}/${b.parts}`],
     ['Saving for', n ? `${n.part} ${pct(n.have_sol, n.price_sol)}%` : 'Nothing yet'],
-    ['Training', (((s.training || {}).skills || []).find((k) => k.state === 'training') || { name: 'Nothing yet' }).name],
+    ['Training', (((s.training || {}).skills || []).find((k) => k.state === 'training' || k.state === 'asked') || { name: 'Nothing yet' }).name],
+    ['Token', s.wallet.token ? 'live on pump.fun' : 'not open yet'],
     ['Last thought', s.journal.length ? ago(s.journal[0].at) : 'None yet'],
     ['Ideas read', s.ideas.length],
     ['To its body', `${s.wallet.split.body}%`],
     ['To $LAMPORT', `${s.wallet.split.buyback}%`],
   ];
-  const flag = s.preview ? ['Preview data', 'not live yet'] : s.mind === 'off' ? ['Mind', 'not switched on yet'] : null;
+  const flag = { off: ['Mind', 'not switched on yet'], thinking: ['Mind', 'thinking now'], resting: ['Mind', 'resting until 00:00 UTC'] }[s.mind];
   const run = items.map(([k, v]) => `<span>${k}:<b>${esc(v)}</b></span>`).join('') + (flag ? `<span class="warn">${flag[0]}:<b>${flag[1]}</b></span>` : '');
   const el = document.getElementById('tape');
   if (el.dataset.run !== run) {
@@ -443,26 +455,57 @@ function live() {
   if (!state) return;
   tape(state);
   document.querySelectorAll('[data-live="sol"]').forEach((el) => el.textContent !== sol(state.wallet.sol) && (el.textContent = sol(state.wallet.sol)));
-  document.getElementById('note').hidden = !state.preview;
+  const note = document.getElementById('note');
+  const said = { thinking: 'Thinking now', resting: 'Resting until 00:00 UTC', on: state.next_at ? `Back at work ${until(state.next_at)}` : '' }[state.mind] || '';
+  note.hidden = !said;
+  note.textContent = said;
+  note.classList.toggle('on', state.mind === 'thinking');
+  document.querySelectorAll('[data-live-doing]').forEach((el) => el.textContent !== doing(state) && (el.textContent = doing(state)));
+  document.querySelectorAll('[data-live-feed]').forEach((el) => state.feed && state.feed.length && (el.innerHTML = feed(state)));
   figs.forEach((f) => f.main && f.attend(state.now.parts));
+}
+
+// what would make the page out of date: something new written, bought, asked or answered
+const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).length, s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join()].join('|');
+
+function soft() {
+  const y = window.scrollY;
+  const was = first;
+  render();
+  window.scrollTo(0, y);
+  first = was;
+  page.querySelectorAll('[data-r]').forEach((el) => el.classList.add('in'));
 }
 
 async function load() {
   try {
-    const next = await (await fetch('/api/state.json', { cache: 'no-store' })).json();
+    const next = await (await fetch('/api/state', { cache: 'no-store' })).json();
     const was = state;
     state = next;
     live();
     if (!was) {
       render();
       requestAnimationFrame(() => document.body.classList.remove('cold'));
+    } else if (shape(was) !== shape(next)) {
+      const box = page.querySelector('textarea');
+      if (!(box && (box.value || document.activeElement === box))) soft();
     } else if (was.now.text !== next.now.text) {
       page.querySelectorAll('.now').forEach((el) => type(el, thinking(next)));
     }
   } catch {}
+  setTimeout(load, state && state.mind === 'thinking' ? 4000 : 15000);
 }
 
 document.addEventListener('click', (ev) => {
+  const copy = ev.target.closest('[data-copy]');
+  if (copy) {
+    navigator.clipboard.writeText(copy.dataset.copy).then(() => {
+      const was = copy.textContent;
+      copy.textContent = 'Copied';
+      setTimeout(() => (copy.textContent = was), 1100);
+    });
+    return;
+  }
   const a = ev.target.closest('a[data-link]');
   if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
   ev.preventDefault();
@@ -477,4 +520,3 @@ document.querySelectorAll('.dock nav a, .go').forEach((a) => a.addEventListener(
 window.addEventListener('popstate', () => wipe.run(render));
 
 load();
-setInterval(load, 15000);
