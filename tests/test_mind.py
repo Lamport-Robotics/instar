@@ -66,6 +66,19 @@ class Mind(unittest.TestCase):
         self.assertTrue(self.round.run(call("ask_to_buy", why="x"))[1])  # not twice
         self.assertEqual(mind.body.priced(self.r, 60.0, "2026-12-20")[0]["part"], "Legs")
 
+    def test_asking_for_a_bench_tool(self):
+        want = dict(name="CAN adapter", price_usd=20, source_url="https://shop.example/can", why="The ankle bus.")
+        ask = lambda: self.round.run(N(name="ask_for_tool", input=want, id="t1", type="tool_use"))
+        self.assertIn("not opened", ask()[0])
+        self.round.seen.add(mind.page("https://shop.example/can"))
+        self.round.snap.update(sol_usd=60.0, body_sol=0.1)
+        self.assertIn("costs $20.00", ask()[0])
+        self.round.snap["body_sol"] = 1.0
+        self.assertFalse(ask()[1])
+        self.assertEqual((self.r["asks"][0]["what"], self.r["asks"][0]["state"], self.r["asks"][0]["price_usd"]), ("Buy: CAN adapter", "asked", 20))
+        self.assertTrue(ask()[1])  # not twice
+        self.assertFalse(any(w["part"] == "CAN adapter" for w in mind.body.priced(self.r, 60.0, "2026-12-20")))
+
     def test_answering_a_message_once(self):
         self.assertFalse(self.round.run(call("answer", id="m1-1", status="declined", reply="No."))[1])
         self.assertTrue(self.round.run(call("answer", id="m1-1", status="read", reply="Again."))[1])

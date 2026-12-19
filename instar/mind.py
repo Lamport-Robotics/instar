@@ -131,6 +131,12 @@ TOOLS = [
     ),
     tool("ask_to_run", "Ask Lamport to run one of your bench programs on the real part once it is on the bench, and to send back what it printed.", {"path": TEXT(60, "The program, in bench/."), "why": TEXT(300, "What you want to find out, and what result would change your mind.")}, ["path", "why"]),
     tool("ask_to_buy", "Ask Lamport to buy the thing you are saving for. Only when your share of the wallet covers it.", {"why": TEXT(300, "Why now, and what you will learn from it.")}, ["why"]),
+    tool(
+        "ask_for_tool",
+        "Ask Lamport to buy one thing that is not a part of your body: an adapter, a resistor, a cable, a fuse, something for the bench. Only what a program or a test of yours cannot do without.",
+        {"name": TEXT(80, "What it is: maker and model."), "price_usd": NUM(0.5, 500, "Its price in US dollars, as the page states it."), "source_url": TEXT(400, "The page it is sold on."), "why": TEXT(300, "What it is for, and what cannot be done without it.")},
+        ["name", "price_usd", "source_url", "why"],
+    ),
 ]
 
 
@@ -352,6 +358,13 @@ class Round:
         if self.snap["body_sol"] < want["price_sol"]:
             raise Refused(f"Your share of the wallet is {self.snap['body_sol']:.3f} SOL and {want['part']} costs {want['price_sol']:.3f} SOL.")
         return self._ask(f"Buy: {want['part']}", kind="purchase", part=want["part"], price_sol=want["price_sol"], why=why)
+
+    def ask_for_tool(self, name, price_usd, source_url, why):
+        self._opened(source_url)
+        usd = self.snap.get("sol_usd")
+        if usd and self.snap["body_sol"] * usd < price_usd:
+            raise Refused(f"Your share of the wallet is {self.snap['body_sol']:.3f} SOL and {name} costs ${price_usd:,.2f}.")
+        return self._ask(f"Buy: {name}", kind="purchase", part=name, bench=True, price_usd=price_usd, source_url=source_url, why=why)
 
     def write_code(self, path, content, why):
         if any(len(line.strip()) > 60 and line.strip() in content for line in SYSTEM.splitlines()):
