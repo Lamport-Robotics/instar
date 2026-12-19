@@ -2,6 +2,7 @@
 a web server in front of it faces the world."""
 import json
 import mimetypes
+import os
 import threading
 import time
 from datetime import datetime, timezone
@@ -24,12 +25,12 @@ class Live:
     def read(self, fees=True):
         if not self.address:
             return
+        if fees:  # first, so a slow chain read never hides the rewards
+            got = wallet.earned(self.address, config.MINT)
+            self.earned = self.earned if got is None else got
         self.sol = wallet.balance(self.address)
         self.at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.rows = wallet.sync(self.address)
-        if fees:
-            got = wallet.earned(self.address, config.MINT)
-            self.earned = self.earned if got is None else got
 
     def keep(self, every=30):
         n = 0
@@ -53,6 +54,23 @@ def composed():
     if time.time() - _made[0] > 2:
         _made[:] = [time.time(), json.dumps(state.compose(LIVE)).encode()]
     return _made[1]
+
+
+def publish(every=2):
+    """Keep the page's state on disk as one file. With many people watching, the web server in
+    front hands that file out and this process is left to take messages."""
+    config.PUBLIC.mkdir(parents=True, exist_ok=True)
+    while True:
+        try:
+            if LIVE.address and LIVE.sol is None and (config.PUBLIC / "state.json").exists():
+                time.sleep(1)  # just started: keep the last page until the wallet has been read once
+                continue
+            tmp = config.PUBLIC / "state.tmp"
+            tmp.write_bytes(composed())
+            os.replace(tmp, config.PUBLIC / "state.json")
+        except OSError as e:
+            print("publish:", e, flush=True)
+        time.sleep(every)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -116,6 +134,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     threading.Thread(target=LIVE.keep, daemon=True).start()
+    threading.Thread(target=publish, daemon=True).start()
     print(f"instar on http://127.0.0.1:{config.PORT}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", config.PORT), Handler).serve_forever()
 

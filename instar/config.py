@@ -34,6 +34,7 @@ LAMPORT_MINT = _address("LAMPORT_MINT")
 RPC = os.environ.get("INSTAR_RPC", "https://api.mainnet-beta.solana.com")
 DATA = Path(os.environ.get("INSTAR_DATA", ROOT / "data"))
 SITE = Path(os.environ.get("INSTAR_SITE", ROOT / "web" / "dist"))
+PUBLIC = Path(os.environ.get("INSTAR_PUBLIC", DATA / "public"))  # the state as a plain file, for a web server to hand out
 PORT = int(os.environ.get("INSTAR_PORT", "5331"))
 SPLIT = {"body": 80, "buyback": 20}
 
