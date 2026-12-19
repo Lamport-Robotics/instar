@@ -37,6 +37,12 @@ SITE = Path(os.environ.get("INSTAR_SITE", ROOT / "web" / "dist"))
 PUBLIC = Path(os.environ.get("INSTAR_PUBLIC", DATA / "public"))  # the state as a plain file, for a web server to hand out
 PORT = int(os.environ.get("INSTAR_PORT", "5331"))
 SPLIT = {"body": 80, "buyback": 20}
+# Its own mailbox. The address is public. The rest is only ever in .env on the machine that runs it.
+MAIL = os.environ.get("INSTAR_MAIL_ADDRESS", "").strip().lower()
+IMAP = {"host": os.environ.get("INSTAR_IMAP_HOST", "").strip(), "port": int(os.environ.get("INSTAR_IMAP_PORT") or 993), "user": os.environ.get("INSTAR_IMAP_USER", "").strip(), "password": os.environ.get("INSTAR_IMAP_PASSWORD", "")}
+SMTP = {"host": os.environ.get("INSTAR_SMTP_HOST", "").strip(), "port": int(os.environ.get("INSTAR_SMTP_PORT") or 465), "user": os.environ.get("INSTAR_SMTP_USER", "").strip(), "password": os.environ.get("INSTAR_SMTP_PASSWORD", "")}
+MAIL_DAILY = int(os.environ.get("INSTAR_MAIL_DAILY") or 8)  # letters it may write in one UTC day
+MAIL_HOLD = os.environ.get("INSTAR_MAIL_HOLD", "").strip() == "1"  # 1: a letter waits until a person releases it
 
 
 def payees():
