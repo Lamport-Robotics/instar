@@ -37,11 +37,7 @@ const about = (ids) => (ids && ids.length ? ` data-parts="${esc(ids.join(','))}"
 const or = (v, unit = '') => (v === null || v === undefined || v === '' ? 'Not set' : `${v}${unit}`);
 const none = (text) => `<p class="dim none">${text}</p>`;
 const thinking = (s) => s.now.text || 'Not thinking yet. Its mind has not been switched on.';
-const until = (iso) => {
-  const m = Math.round((new Date(iso) - Date.now()) / 60000);
-  return m < 1 ? 'any minute' : m < 90 ? `in ${m} min` : `in ${Math.round(m / 60)} h`;
-};
-const doing = (s) => (s.doing ? `${s.doing.what}${s.doing.text ? `: ${s.doing.text}` : ''}` : s.mind === 'resting' ? 'Out of thinking money for today. Back at 00:00 UTC.' : s.mind === 'on' && s.next_at ? `Quiet. Back at work ${until(s.next_at)}.` : '');
+const doing = (s) => (s.doing ? `${s.doing.what}${s.doing.text ? `: ${s.doing.text}` : ''}` : '');
 const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 const feed = (s) => (s.feed || []).map((f) => `<li><time>${clock(f.at)}</time><span>${esc(f.what)}</span><p>${esc(f.text)}</p></li>`).join('');
 const plan = (s) => (s.plan || []).map((p) => `<li><span>${esc(p.step)}</span><em class="chip ${p.state === 'doing' ? '' : p.state === 'done' ? 'w' : 'q'}">${STEP[p.state] || esc(p.state)}</em></li>`).join('');
@@ -442,7 +438,7 @@ function tape(s) {
     ['To its body', `${s.wallet.split.body}%`],
     ['To $LAMPORT', `${s.wallet.split.buyback}%`],
   ];
-  const flag = { off: ['Mind', 'not switched on yet'], thinking: ['Mind', 'thinking now'], resting: ['Mind', 'resting until 00:00 UTC'] }[s.mind];
+  const flag = { off: ['Mind', 'not switched on yet'], thinking: ['Mind', 'thinking now'] }[s.mind];
   const run = items.map(([k, v]) => `<span>${k}:<b>${esc(v)}</b></span>`).join('') + (flag ? `<span class="warn">${flag[0]}:<b>${flag[1]}</b></span>` : '');
   const el = document.getElementById('tape');
   if (el.dataset.run !== run) {
@@ -456,7 +452,7 @@ function live() {
   tape(state);
   document.querySelectorAll('[data-live="sol"]').forEach((el) => el.textContent !== sol(state.wallet.sol) && (el.textContent = sol(state.wallet.sol)));
   const note = document.getElementById('note');
-  const said = { thinking: 'Thinking now', resting: 'Resting until 00:00 UTC', on: state.next_at ? `Back at work ${until(state.next_at)}` : '' }[state.mind] || '';
+  const said = state.mind === 'thinking' ? 'Thinking now' : '';
   note.hidden = !said;
   note.textContent = said;
   note.classList.toggle('on', state.mind === 'thinking');
