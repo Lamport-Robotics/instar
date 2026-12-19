@@ -20,6 +20,9 @@ Version 3 (review of version 2):
    asked for the scale reading. Read the scale during the hold, type it after.
  - The heartbeat error word stops the test if it is not zero after the clear, and the first
    frame with gain is only sent after a heartbeat shows closed loop.
+Version 4 (review of version 3):
+ - After the move, a frame with Kp 0, damping only and zero torque goes out before the first
+   hold question, so the position spring is off while a person sets the lever on the scale.
 """
 import argparse, math, struct, sys, time
 
@@ -61,6 +64,8 @@ P_MAX, V_MAX, KP_MAX, KD_MAX, T_MAX = 12.5, 65.0, 500.0, 5.0, 50.0
 # I send 0x017 as a remote frame (the ODrive convention) and accept the MIT reply on the
 # MIT id only. Neither can move the motor: if they are wrong, the wait times out and the
 # program stops and sets the motor idle. A live run then tells me which it is.
+# Note: to_uint cuts rather than rounds, so 0.5 N m goes out as about 0.48 N m. The review
+# found this well inside the scale margin; left as is.
 LAYOUT_CHECKED = True
 
 
@@ -111,10 +116,11 @@ class PretendBus:
     """A pretend driver: answers heartbeats, bus voltage and MIT frames, scaled by the same
     tables as above. It cannot catch a wrong table; only the scale check on the bench can.
     error: axis_error it reports. slip: in a pure-torque hold the output turns at t/kd.
-    stuck: it never reaches closed loop."""
+    stuck: it never reaches closed loop. It also records the last MIT kp it was sent."""
     def __init__(self, node, vbus=46.0, late=False, error=0, slip=False, stuck=False):
         self.node, self.vbus, self.late, self.state, self.pos, self.out = node, vbus, late, STATE_IDLE, 1.7, []
         self.error, self.slip, self.stuck = error, slip, stuck
+        self.last_kp = None
 
     def send(self, m):
         cmd = m.arbitration_id & 0x1F
@@ -131,6 +137,7 @@ class PretendBus:
             kpi = ((d[3] & 0xF) << 8) | d[4]
             kdi = (d[5] << 4) | (d[6] >> 4)
             ti = ((d[6] & 0xF) << 8) | d[7]
+            self.last_kp = from_uint(kpi, 0, KP_MAX, 12)
             vel = 0.0
             if kpi:  # with zero gain the pretend output stays where it is
                 self.pos = from_uint((d[0] << 8) | d[1], -P_MAX, P_MAX, 16)
@@ -230,6 +237,11 @@ class Ankle:
             raise LimitError(f"reported position {rp - self.origin:+.3f} rad from origin, beyond the arc")
         return rp, rv, rt
 
+    def soft(self):
+        """Position spring off, damping only, zero torque. Sent before every keyboard wait
+        while enabled, so nothing pushes while a person handles the lever."""
+        return self.mit(0.0, 0.0, 0.0, MAX_KD, 0.0)
+
     def hold(self, t, live):
         """Pure torque with damping for HOLD_S, a frame every FRAME_DT, each reply checked
         against the arc and the speed limit. Ends by commanding zero torque."""
@@ -246,7 +258,7 @@ class Ankle:
                     time.sleep(FRAME_DT)
         finally:
             try:
-                self.mit(0.0, 0.0, 0.0, MAX_KD, 0.0)
+                self.soft()
             except Exception as e:
                 self.log(f"zero-torque frame failed: {e}")
         self.log(f"hold {t} N m done, {n} frames, peak reported speed {peak:.2f} rad/s; torque now 0")
@@ -302,6 +314,9 @@ def run(bus, node, log, inp=input):
                 if live:
                     time.sleep(FRAME_DT)
             m.vbus()
+        # Review of version 3: the spring must be off before a person sets the lever down.
+        m.soft()
+        log("position spring off (Kp 0, damping only, 0 N m) before the first hold question")
         # holds against the lever on the scale; position gain off, pure torque, timed
         for t in HOLDS_NM:
             if ask(f"Lever on scale. Hold {t} N m for {HOLD_S} s and read the scale? type yes: ", inp) != "yes":
