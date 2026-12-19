@@ -432,8 +432,7 @@ canvas.figure { display: block; width: 100%; height: 100%; }
 /* what backs a purchase, under the request */
 .skills .src { margin-top: 8px; max-width: none; }
 .skills .src li { display: flex; justify-content: flex-start; gap: 8px; padding: 2px 0; border: 0; color: var(--mute); }
-.skills .src li > :nth-child(1) { flex: none; }
-.skills .src span { word-break: break-all; }
+.skills .src li > :nth-child(1) { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .skills li > div { min-width: 0; }
 .code .read { margin: 6px 0 18px; padding-left: 20px; max-width: 78ch; color: var(--dim); font-size: 13px; line-height: 1.55; }
 .code .read li { padding: 3px 0; list-style: decimal; }
