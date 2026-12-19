@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS03 knee motor. Version 2.
+"""First bench test of one RobStride RS03 knee motor. Version 3.
 
-What it does: find the motor, read its state, check the bus voltage, turn on
-the motor's own CAN timeout, enable it, turn it slowly +0.3 rad and back,
+What it does: find the motor, read its state, check the bus voltage, enable
+it with the motor's own CAN timeout armed, turn it slowly +0.3 rad and back,
 hold three small torques against a lever arm on a scale, disable it.
 
 NEEDS
@@ -37,17 +37,15 @@ SOURCES (protocol)
   (dawnmainak/Robstride_Control_Gui, Robocopmark/daedalus-hil-emulator),
   NOT from the maker. Every reply is checked; anything unexpected stops.
 
-CHANGES IN VERSION 2 (after Lamport's review of version 1)
-- Scale is read while the hold loop runs; torque goes to zero and the motor
-  is disabled before anything is asked at the keyboard.
-- Torque hold has damping (kd 0.5).
-- Prints which way the motor will push before the torque test.
-- Stop and enable clear old input first and require mode 0 / mode 2.
-- Refuses to enable outside a bus voltage window, and stops on high voltage.
-- Supply needs rewritten for the Mean Well that was bought.
-- Turns on the motor's own CAN timeout (0x7028).
-- Scan counts only type 0 replies carrying the id that was asked.
-- Log file named by date and time.
+Version 2 answered the nine points of the first review (see GitHub history).
+
+CHANGES IN VERSION 3 (after Lamport's review of version 2)
+- HOLD_KD raised from 0.5 to 2.0 (the cap), so a lever that slips off the
+  scale at 2 N m settles near 1 rad/s instead of near 4 rad/s.
+- The CAN timeout is written to 0 (off) and read back before every wait at
+  the keyboard, and written to 4000 (0.2 s) and read back just before every
+  enable. What the motor does if the timeout passes while disabled is
+  unknown, so it is never armed while a person is typing.
 """
 import argparse
 import math
@@ -65,8 +63,10 @@ KP_LIMIT = 10.0          # position gain cap (manual allows 0..5000).
 KD_LIMIT = 2.0           # damping gain cap (manual allows 0..100).
 REPLY_TIMEOUT_S = 0.1    # a missing reply means stop.
 LOOP_HZ = 50
-HOLD_KD = 0.5            # damping in the torque hold. At standstill it adds
-                         # nothing; if the lever slips off the scale it slows it.
+HOLD_KD = 2.0            # damping in the torque hold, at the cap. At standstill
+                         # it adds nothing; if the lever slips off the scale at
+                         # 2 N m it settles near 2/2 = 1 rad/s, and the speed
+                         # check (2x 0.5 rad/s) stops it.
 # Bus voltage. Manual: 24 to 60 V operating, 48 V rated. The supply is a
 # fixed 48 V unit, so a reading far from 48 V means something is wrong.
 VBUS_ENABLE_MIN, VBUS_ENABLE_MAX = 42.0, 52.0  # refuse to enable outside this
@@ -76,11 +76,12 @@ VBUS_EVERY = 10          # read VBUS every 10 control steps (5 per second)
 # Motor's own CAN timeout: if no command arrives for this long the motor is
 # meant to act on its own. 20000 counts = 1 s (manual). 0.2 s chosen: ten
 # control steps at 50 Hz, enough not to trip on a slow laptop, short enough
-# to matter.
+# to matter. Armed only just before enable, set to 0 before any keyboard wait.
 # OPEN: the manual gives the threshold but does not say what the motor does
 # when it trips (stop, or hold the last command). To be checked on the bench
 # later, with the lever free, never assumed.
 CAN_TIMEOUT_COUNTS = 4000
+CAN_TIMEOUT_OFF = 0
 
 # ---- Protocol constants from the RS03 manual ----------------------------
 HOST_ID = 0xFD  # our id on the bus. Chosen by me; the manual's examples use
@@ -151,7 +152,8 @@ def at_decode(frame):
 class FakeMotor:
     """Speaks the same AT frames. Simple dynamics, a lever on a scale.
     stale=True leaves an old 'enabled' feedback frame in the input, to test
-    that the stop check is not fooled by it."""
+    that the stop check is not fooled by it. It also records the CAN timeout
+    at every enable, so the dry run can check it was armed."""
 
     def __init__(self, motor_id=0x7F, vbus=48.1, stale=False):
         self.id, self.vbus, self.stale = motor_id, vbus, stale
@@ -161,6 +163,7 @@ class FakeMotor:
         self.cmd = (0.123, 0.0, 0.0, 0.0, 0.0)
         self.t = time.monotonic()
         self.timeout = 0
+        self.timeout_at_enable = []
 
     def write(self, b):
         can_id, d = at_decode(b)
@@ -175,6 +178,7 @@ class FakeMotor:
             self._reply((T_GET_ID << 24) | (self.id << 8) | 0xFE, b"\x11" * 8)
         elif typ == T_ENABLE:
             self.enabled = True
+            self.timeout_at_enable.append(self.timeout)
             self._fb()
         elif typ == T_STOP:
             if self.stale and self.enabled:
@@ -316,6 +320,15 @@ class Motor:
         self.bus.send(self._cid(T_WRITE), struct.pack("<HH", idx, 0) + payload)
         return self.feedback()
 
+    def set_timeout(self, counts):
+        """Write the CAN timeout and read it back; stop if it did not take."""
+        self.write_param(P_CAN_TIMEOUT, counts, "<I")
+        got = self.read_param(P_CAN_TIMEOUT, "<I")
+        if got != counts:
+            raise Stop("CAN timeout reads back %d, wrote %d" % (got, counts))
+        log("canTimeout set to %d (%.2f s%s)"
+            % (got, got / 20000.0, ", off" if got == 0 else ""))
+
     def vbus_ok(self, lo, hi):
         v = self.read_param(P_VBUS)
         if not (lo <= v <= hi):
@@ -323,6 +336,8 @@ class Motor:
         return v
 
     def enable(self):
+        """Arm the CAN timeout, then enable at once. Nothing waits between."""
+        self.set_timeout(CAN_TIMEOUT_COUNTS)
         self.bus.clear()
         self.bus.send(self._cid(T_ENABLE))
         s = self.feedback()
@@ -412,6 +427,14 @@ def loop(m, n, target, kp, kd, tau, origin, label, every=10):
     return s
 
 
+def stop_and_disarm(m):
+    """Disable, then switch the CAN timeout off before anyone is asked anything."""
+    s = m.stop()
+    log("stopped: " + fmt(s))
+    m.set_timeout(CAN_TIMEOUT_OFF)
+    return s
+
+
 def run(args):
     if args.real:
         import serial  # pyserial
@@ -434,19 +457,15 @@ def run(args):
         log("stop (disabled): " + fmt(m.stop()))
         log("bus voltage %.2f V" % m.read_param(P_VBUS))
         log("mechanical position %.4f rad" % m.read_param(P_MECH_POS))
-        # Set MIT mode, the motor's own limits and its CAN timeout while
-        # disabled. Whether run_mode must be written before control frames
-        # is open in the pages I read; writing it costs nothing.
+        # Set MIT mode and the motor's own limits while disabled. Whether
+        # run_mode must be written before control frames is open in the
+        # pages I read; writing it costs nothing. CAN timeout off for now.
         m.write_param(P_RUN_MODE, 0, "<b")
         m.write_param(P_LIMIT_TORQUE, TORQUE_LIMIT_NM)
         m.write_param(P_LIMIT_CUR, CURRENT_LIMIT_A)
-        m.write_param(P_CAN_TIMEOUT, CAN_TIMEOUT_COUNTS, "<I")
-        got = m.read_param(P_CAN_TIMEOUT, "<I")
-        if got != CAN_TIMEOUT_COUNTS:
-            raise Stop("CAN timeout reads back %d, wrote %d" % (got, CAN_TIMEOUT_COUNTS))
-        log("wrote run_mode 0, limit_torque %.1f N m, limit_cur %.1f A, "
-            "canTimeout %d (%.2f s)" % (TORQUE_LIMIT_NM, CURRENT_LIMIT_A,
-                                        got, got / 20000.0))
+        log("wrote run_mode 0, limit_torque %.1f N m, limit_cur %.1f A"
+            % (TORQUE_LIMIT_NM, CURRENT_LIMIT_A))
+        m.set_timeout(CAN_TIMEOUT_OFF)
 
         # ---- Move test ----
         confirm("Motor clamped, lever free to swing +-17 deg, hands clear?")
@@ -463,7 +482,7 @@ def run(args):
         s = loop(m, len(path), lambda i: path[i], kp, kd, 0.0, origin,
                  lambda i: "cmd %+.4f rad" % path[i])
         log("move done, error at end %.4f rad" % (s["angle"] - origin))
-        log("stopped: " + fmt(m.stop()))
+        stop_and_disarm(m)
 
         # ---- Torque test ----
         log("TORQUE TEST: the motor will push the lever in the SAME direction "
@@ -494,7 +513,7 @@ def run(args):
                     if i % 25 == 0:
                         log("cmd torque %+.2f N m | %s  vbus %.2f V" % (t_i, fmt(s), v))
                 time.sleep(1.0 / LOOP_HZ)
-            log("stopped: " + fmt(m.stop()))
+            stop_and_disarm(m)
             if args.real:
                 g = input("Motor is disabled. Scale reading during the hold, grams: ").strip()
             else:
@@ -502,11 +521,14 @@ def run(args):
             log("scale read %s g at %.1f N m commanded" % (g, tau))
             readings.append((tau, g))
         log("torque test done: %s" % readings)
+        if not args.real:
+            log("dry run check: canTimeout at each enable %s" % port.timeout_at_enable)
     finally:
         if m is not None:
             try:
                 m.stop()
                 log("motor stopped and disabled (reported mode 0)")
+                m.set_timeout(CAN_TIMEOUT_OFF)
             except Exception as e:
                 log("could not confirm stop: %s. SWITCH OFF THE SUPPLY." % e)
         port.close()
