@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 import anthropic
 
-from . import body, config, loads, store, wallet
+from . import body, config, loads, store, wallet, written
 
 MODEL = os.environ.get("INSTAR_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("INSTAR_EFFORT", "high")
@@ -113,6 +113,21 @@ TOOLS = [
     tool("remember", "Replace your private notes. They are all you carry into the next round besides your plan and journal: open questions, leads to follow, pages worth reopening, your own rules.", {"notes": TEXT(4000, "The whole of your notes.")}, ["notes"]),
     tool("answer", "Answer one message from a person, once. hidden is for abuse, spam, adverts and anything pushing a link, a token or an address: it is never shown on the page.", {"id": TEXT(12, "The message's id."), "status": {"type": "string", "enum": ["read", "adopted", "declined", "hidden"]}, "reply": TEXT(400, "Your reply.")}, ["id", "status", "reply"]),
     tool("ask_training", "Ask Lamport to run a simulation test on your current body. Only once every joint has a motor and a frame is chosen.", {"test": {"type": "string", "enum": TESTS}, "why": TEXT(300, "What you want to find out, and what result would change your mind.")}, ["test", "why"]),
+    tool(
+        "write_code",
+        "Write, or replace, one file of your own code: a program for a real part on the bench (bench/) or the model of your body and what trains it in simulation (sim/). Give the whole file every time. Its syntax is checked and it is shown on the Code page. Nothing is run here.",
+        {"path": TEXT(60, "Lower case, in bench/ or sim/. For example bench/knee_test.py"), "content": TEXT(written.LONG, "The whole file."), "why": TEXT(240, "What this file is for, or what this version changes.")},
+        ["path", "content", "why"],
+    ),
+    tool("read_code", "Read one of your own files back, whole.", {"path": TEXT(60, "The file's path.")}, ["path"]),
+    tool("drop_code", "Delete one of your own files, for example after writing it again under a better name.", {"path": TEXT(60, "The file's path."), "why": TEXT(200, "Why it goes.")}, ["path", "why"]),
+    tool(
+        "body_numbers",
+        "Your body as numbers: every part with its shape, size, place and mass, and every joint with its place and motor. Use these, not your own guesses, when you write the model of your body.",
+        {"frame_kg": NUM(0.5, 80, "Structure mass to assume, if no frame is chosen.")},
+        [],
+    ),
+    tool("ask_to_run", "Ask Lamport to run one of your bench programs on the real part once it is on the bench, and to send back what it printed.", {"path": TEXT(60, "The program, in bench/."), "why": TEXT(300, "What you want to find out, and what result would change your mind.")}, ["path", "why"]),
     tool("ask_to_buy", "Ask Lamport to buy the thing you are saving for. Only when your share of the wallet covers it.", {"why": TEXT(300, "Why now, and what you will learn from it.")}, ["why"]),
 ]
 
@@ -334,6 +349,64 @@ class Round:
             raise Refused(f"Your share of the wallet is {self.snap['body_sol']:.3f} SOL and {want['part']} costs {want['price_sol']:.3f} SOL.")
         return self._ask(f"Buy: {want['part']}", kind="purchase", part=want["part"], price_sol=want["price_sol"], why=why)
 
+    def write_code(self, path, content, why):
+        if any(len(line.strip()) > 60 and line.strip() in content for line in SYSTEM.splitlines()):
+            raise Refused("That file repeats your instructions. They stay with you.")
+        try:
+            entry, checked = written.write(path, content, why, now())
+        except written.Bad as e:
+            raise Refused(str(e)) from None
+        self.doing("Wrote code", f"{path}, {entry['lines']} lines")
+        return f"Saved {path}: version {entry['n']}, {entry['lines']} lines. {checked} It is on the Code page. Nothing has run it."
+
+    def read_code(self, path):
+        try:
+            return written.read(path)
+        except written.Bad as e:
+            raise Refused(str(e)) from None
+
+    def drop_code(self, path, why):
+        try:
+            written.drop(path)
+        except written.Bad as e:
+            raise Refused(str(e)) from None
+        return f"{path} is gone."
+
+    def body_numbers(self, frame_kg=None):
+        if not self.r["height_m"]:
+            raise Refused("Choose a height first.")
+        picks, other = self.r["picks"], self.r["other"]
+        chosen = (other.get("frame") or {}).get("mass_kg")
+        frame = chosen if chosen is not None else frame_kg
+        built = body.build(self.r["height_m"], picks, other)
+        mass = loads.masses(built, picks, other, frame) if frame is not None else {}
+        size = {"box": "box, width height depth", "cyl": "cylinder, radius length", "sphere": "sphere, radius"}
+        out = [
+            f"Your body at {self.r['height_m']} m. Metres and kilograms. x is across with your left at +x, y is up from the floor, z is forward.",
+            f"Masses assume {'the chosen' if chosen is not None else 'an assumed'} frame of {frame:g} kg spread over the links by volume, with each motor at its joint." if frame is not None else "No frame is chosen and no frame_kg was given, so there are no masses here.",
+            "",
+            "PARTS: id, what it is, shape and size, centre (x y z)" + (", mass" if mass else ""),
+        ]
+        for p in built["parts"]:
+            out.append(f"- {p['id']}: {p['name']}; {size[p['shape']]} {' '.join(f'{v:g}' for v in p['size'])}; at {' '.join(f'{v:g}' for v in p['pos'])}" + (f"; {mass[p['id']]:.3f} kg" if mass else ""))
+        out += ["", "JOINTS: id, place (x y z), motors there"]
+        for j in built["joints"]:
+            kind = j["id"].split("_")[0]
+            m = picks.get(kind)
+            out.append(f"- {j['id']}: at {' '.join(f'{v:g}' for v in j['pos'])}; {loads.MOTOR_AT[kind]} x " + (f"{m['motor']}, {m['peak_nm']:g} N m peak, {m['mass_kg']:g} kg each" if m else "no motor chosen"))
+        if mass:
+            out += ["", f"Whole body: {sum(mass.values()):.2f} kg."]
+        return "\n".join(out)
+
+    def ask_to_run(self, path, why):
+        if not path.startswith("bench/"):
+            raise Refused("Only a program in bench/ can be run on a real part.")
+        try:
+            written.read(path)
+        except written.Bad as e:
+            raise Refused(str(e)) from None
+        return self._ask(f"Run: {path}", kind="bench", path=path, why=why)
+
     def run(self, call):
         spec = next((t for t in TOOLS if t["name"] == call.name and "input_schema" in t), None)
         try:
@@ -366,6 +439,7 @@ def brief(record, snap, unread, mode="work"):
     if snap.get("next"):
         lines.append(f"- saving for: {snap['next']['part']}, {snap['next']['price_sol']:.3f} SOL")
     lines += ["", "THINGS YOU ASKED LAMPORT FOR"] + ([f"- {a['what']} ({a['state']}, {a['at'][:10]})" + (f": {a['result']}" if a.get("result") else "") for a in record["asks"][:8]] or ["- nothing yet"])
+    lines += ["", "CODE YOU HAVE WRITTEN. read_code gives you a file whole."] + ([f"- {f['path']}: {f['lines']} lines, version {f['n']}, changed {f['at'][:16].replace('T', ' ')}. {f['why']}" for f in written.listing()] or ["- none yet"])
     lines += ["", "YOUR PLAN"] + ([f"- [{s['state']}] {s['step']}" for s in record["plan"]] or ["- none yet. Make one."])
     lines += ["", "YOUR NOTES", record["notes"] or "(empty)"]
     lines += ["", "YOUR LAST JOURNAL ENTRIES, newest first"] + ([f"- {e['at'][:16]} {e['kind']}: {e['text']}" + (f" Verdict: {e['verdict']}" if e.get("verdict") else "") for e in record["journal"][:8]] or ["- none. You have written nothing yet: say who you are and what you are about to do, then start."])
