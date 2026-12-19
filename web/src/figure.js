@@ -24,6 +24,7 @@ function inside(p, x, y) {
 
 export function rasterise(spec, unit = 0.0125) {
   const parts = spec.parts;
+  if (!parts.length) return { cols: 25, rows: 25, cells: new Int16Array(625).fill(-1), edge: new Uint8Array(625), joints: [], parts };
   let x0 = Infinity;
   let x1 = -Infinity;
   let y1 = 0;
@@ -73,6 +74,7 @@ export function figure(canvas, spec, opts = {}) {
   let focus = new Set();
   let layer = 'planned';
   let step = opts.step ?? null; // null: what is true now. 0..3: an instar, told ahead
+  if (!spec.parts.length && (step === null || step === 0)) step = 0; // nothing designed yet: the one cell
   let born = null;
   let px = 6;
   let ox = 0;

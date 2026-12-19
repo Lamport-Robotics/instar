@@ -33,6 +33,9 @@ const cell = () => (state.body.cell_mm || 12.5) / 1000;
 const STATUS = { planned: 'Planned', saving: 'Saving', ordered: 'Ordered', owned: 'Owned', learned: 'Learned', next: 'Next', later: 'Later' };
 const IDEA = { read: 'Read', adopted: 'Taken', declined: 'Not taken' };
 const about = (ids) => (ids && ids.length ? ` data-parts="${esc(ids.join(','))}"` : '');
+const or = (v, unit = '') => (v === null || v === undefined || v === '' ? 'Not set' : `${v}${unit}`);
+const none = (text) => `<p class="dim none">${text}</p>`;
+const thinking = (s) => s.now.text || 'Not thinking yet. Its mind has not been switched on.';
 const lines = (...l) => l.map((t, i) => `<span class="ln" style="--d:${i * 0.09}s"><span>${t}</span></span>`).join('');
 const cells = (n, on) => `<span class="cells">${Array.from({ length: n }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</span>`;
 const fig = (cls = '') => `<div class="fig ${cls}"><canvas class="figure"></canvas></div>`;
@@ -83,13 +86,13 @@ const views = {
         <div class="cell nol b" style="--d:.1s"><span>${icons.read}</span><div><h3 class="ln" style="--d:.1s"><span>It reads</span></h3><p class="fade" style="--d:.25s">It searches the web for motors and prices, then decides how tall it is and which motor goes where. No number without the page it came from.</p></div></div>
         <div class="cell mid" style="--d:.05s">
           <div class="win fade" style="--d:.2s">
-            <header><h3>Body ${esc(s.body.version)}</h3><span class="chip">${b.owned} / ${b.parts} owned</span></header>
+            <header><h3>${b.parts ? `Body ${esc(s.body.version)}` : 'No body yet'}</h3><span class="chip">${b.owned} / ${b.parts} owned</span></header>
             ${fig('main')}
             <div class="row"><span>Saving for</span><span>${n ? `${esc(n.part)} ${cells(20, Math.round(pct(n.have_sol, n.price_sol) / 5))} ${pct(n.have_sol, n.price_sol)}%` : 'Nothing yet'}</span></div>
             <dl class="quad">
-              <div><dt>Height</dt><dd>${b.height_m} m</dd></div>
-              <div><dt>Mass</dt><dd>${b.mass_kg} kg</dd></div>
-              <div><dt>Reach</dt><dd>${b.reach_m} m</dd></div>
+              <div><dt>Height</dt><dd>${or(b.height_m, ' m')}</dd></div>
+              <div><dt>Mass</dt><dd>${or(b.mass_kg, ' kg')}</dd></div>
+              <div><dt>Reach</dt><dd>${or(b.reach_m, ' m')}</dd></div>
               <div><dt>Joints</dt><dd>${b.joints}</dd></div>
             </dl>
           </div>
@@ -101,7 +104,7 @@ const views = {
       <section class="sec think" data-r="think">
         <div class="cell nol"><span class="label">Thinking now</span><p class="now" data-live-now></p><span class="dim">Grey cells in the drawing above are parts it has not bought. The lit outline is what it is working on.</span></div>
         <div class="cell" style="padding:0">
-          <ul class="log">${s.journal.slice(0, 3).map(entry).join('')}</ul>
+          <ul class="log">${s.journal.slice(0, 3).map(entry).join('') || `<li>${none('Nothing written yet.')}</li>`}</ul>
           <a class="more" href="/mind" data-link>Everything it thinks <span>→</span></a>
         </div>
       </section>
@@ -153,7 +156,7 @@ const views = {
       mount(page.querySelector('.fig.main'), { hover: true });
       return {
         money: (el) => el.querySelectorAll('.split i').forEach((c, i) => setTimeout(() => c.classList.add('on'), 200 + i * 22)),
-        think: (el) => type(el.querySelector('.now'), s.now.text),
+        think: (el) => type(el.querySelector('.now'), thinking(s)),
       };
     },
   },
@@ -163,12 +166,12 @@ const views = {
     html: (s) => `
       <section class="head in"><h1>${lines('Everything it thinks', 'Nothing edited')}</h1><p class="fade">Every number links to the page it was read on and the day it was read. Point at a thought to see which part of the body it was about.</p></section>
       <section class="mind">
-        <aside class="cell nol in"><span class="label">Thinking now</span><p class="now" data-live-now></p>${fig('main')}<span class="dim">${esc(s.stage.title)}. Instar ${s.stage.n}, since ${day(s.stage.since)}.</span></aside>
-        <ul class="log">${s.journal.map(entry).join('')}</ul>
+        <aside class="cell nol in"><span class="label">Thinking now</span><p class="now" data-live-now></p>${fig('main')}<span class="dim">${esc(s.stage.title)}. Instar ${s.stage.n}${s.stage.since ? `, since ${day(s.stage.since)}` : ''}.</span></aside>
+        <ul class="log">${s.journal.map(entry).join('') || `<li>${none('Nothing written yet. Its first thought will be here.')}</li>`}</ul>
       </section>`,
     ready: (s) => {
       mount(page.querySelector('.fig.main'), { hover: true });
-      type(page.querySelector('.now'), s.now.text);
+      type(page.querySelector('.now'), thinking(s));
     },
   },
 
@@ -187,23 +190,22 @@ const views = {
       return `
       <section class="bodyp in">
         <div class="cell nol">
-          <h1>${lines('Body', `Version ${esc(b.version)}`)}</h1>
-          <p class="dim fade">${esc(b.note)}</p>
+          <h1>${b.parts.length ? lines('Body', `Version ${esc(b.version)}`) : lines('No body', 'yet')}</h1>
+          <p class="dim fade">${esc(b.note) || 'It has not designed one. When it does, every part will be listed here with what it costs and why it was chosen.'}</p>
           <div class="seg"><button class="on" data-layer="planned">Planned</button><button data-layer="owned">Owned</button><button data-layer="learned">Learned</button></div>
           <dl class="nums push">
-            <div><dt>Height</dt><dd>${b.numbers.height_m} m</dd></div>
-            <div><dt>Mass</dt><dd>${b.numbers.mass_kg} kg</dd></div>
-            <div><dt>Reach</dt><dd>${b.numbers.reach_m} m</dd></div>
+            <div><dt>Height</dt><dd>${or(b.numbers.height_m, ' m')}</dd></div>
+            <div><dt>Mass</dt><dd>${or(b.numbers.mass_kg, ' kg')}</dd></div>
+            <div><dt>Reach</dt><dd>${or(b.numbers.reach_m, ' m')}</dd></div>
             <div><dt>Joints</dt><dd>${b.numbers.joints}</dd></div>
           </dl>
-          <span class="dim">LamportOS: ${esc(b.numbers.learned)}.</span>
+          ${b.numbers.learned ? `<span class="dim">LamportOS: ${esc(b.numbers.learned)}.</span>` : ''}
         </div>
-        <div class="cell stagefig"><span class="label">${esc(b.view || 'Side view')}. One cell is ${b.cell_mm || 12.5} mm.</span>${fig('main')}<span class="dim" id="pointed">Point at a part.</span></div>
+        <div class="cell stagefig"><span class="label">${b.parts.length ? `${esc(b.view || 'Side view')}. One cell is ${b.cell_mm || 12.5} mm.` : 'Nothing to draw yet'}</span>${fig('main')}<span class="dim" id="pointed">${b.parts.length ? 'Point at a part.' : 'One cell. That is all of it so far.'}</span></div>
         <div class="cell">
           <span class="label">${b.numbers.owned} of ${b.numbers.parts} parts owned</span>
-          <ul class="parts">${b.parts.map(row).join('')}</ul>
-          <span class="label push">Why this body</span>
-          ${b.versions.map((v) => `<p class="dim">${esc(v.why)}</p>`).join('')}
+          ${b.parts.length ? `<ul class="parts">${b.parts.map(row).join('')}</ul>` : none('No parts chosen yet.')}
+          ${b.versions.length ? `<span class="label push">Why this body</span>${b.versions.map((v) => `<p class="dim">${esc(v.why)}</p>`).join('')}` : ''}
         </div>
       </section>
       ${t ? `
@@ -230,7 +232,7 @@ const views = {
       const f = mount(page.querySelector('.fig.main'), {
         onHover: (id) => {
           f.light(id);
-          said.textContent = id ? names.get(id) : 'Point at a part.';
+          said.textContent = id ? names.get(id) : s.body.parts.length ? 'Point at a part.' : '';
           page.querySelectorAll('.parts li').forEach((li) => li.classList.toggle('on', li.dataset.parts === id));
         },
       });
@@ -259,13 +261,14 @@ const views = {
         </li>`;
       const led = (l) => `<tr class="${l.dir}"><td>${day(l.at)}</td><td>${esc(l.what)}</td><td>${l.dir === 'in' ? '+' : '−'}${sol(l.sol)}</td><td>${l.tx ? `<a class="more" href="https://solscan.io/tx/${esc(l.tx)}" target="_blank" rel="noopener">tx</a>` : ''}</td></tr>`;
       return `
-      <section class="head in"><h1>${lines(`<span data-live="sol">${sol(w.sol)}</span> SOL in the wallet`, n ? `${sol(n.price_sol - n.have_sol)} to go for the ${esc(n.part.toLowerCase())}` : 'Nothing to buy yet')}</h1><p class="fade">This is all the money Instar has. It does not hold its own key. It asks for a payment, and people at Lamport sign it, only to addresses listed on this page.</p></section>
+      <section class="head in"><h1>${lines(`<span data-live="sol">${sol(w.sol)}</span> SOL in the wallet`, n ? `${sol(n.price_sol - n.have_sol)} to go for the ${esc(n.part.toLowerCase())}` : 'Nothing chosen to buy yet')}</h1><p class="fade">This is all the money Instar has. It does not hold its own key. It asks for a payment, and people at Lamport sign it, only to addresses listed on this page.</p></section>
       <section class="bento" data-r="bento">
         <div class="cell nol s5"><span class="label">Rewards by day, SOL</span><div class="bars">${days.map(bar).join('')}</div></div>
         <div class="cell s3">
           <span class="label">The split</span>
           <div class="mini-split">${Array.from({ length: 10 }, (_, i) => `<i${i >= w.split.body / 10 ? ' class="b"' : ''}></i>`).join('')}</div>
           <div class="pair"><div><b>${w.split.body}%</b><span>Instar</span></div><div style="text-align:right"><b class="hot">${w.split.buyback}%</b><span>$LAMPORT buyback</span></div></div>
+          ${w.buyback_owed_sol ? `<span class="hot">${sol(w.buyback_owed_sol)} SOL here is waiting to be bought back.</span>` : ''}
           <span class="dim push">The token gives no claim on Instar or on anything it earns.</span>
         </div>
         <div class="cell s4">
@@ -283,12 +286,14 @@ const views = {
             </div>
           </div>
         </div>
-        <div class="cell nol s7"><span class="label">What it is saving for</span><ul class="wish">${s.wishlist.map(wish).join('')}</ul></div>
+        <div class="cell nol s7"><span class="label">What it is saving for</span>${s.wishlist.length ? `<ul class="wish">${s.wishlist.map(wish).join('')}</ul>` : none('Nothing on the list yet. It has to design a body first.')}</div>
         <div class="cell s5"><span class="label">What that buys</span>${fig('main')}<span class="dim">Point at a line on the left.</span></div>
         <div class="cell nol s12">
           <span class="label">Every payment</span>
-          <p class="addr">${w.address ? esc(w.address) : 'The wallet address appears here when the token is live.'}</p>
-          <table class="ledger"><tbody>${w.ledger.map(led).join('')}</tbody></table>
+          <p class="addr">${w.address ? `Wallet <a class="more" href="https://solscan.io/account/${esc(w.address)}" target="_blank" rel="noopener">${esc(w.address)}</a>` : 'The wallet address appears here when the token is live.'}</p>
+          <p class="addr">${w.token ? `Token <a class="more" href="https://pump.fun/coin/${esc(w.token)}" target="_blank" rel="noopener">${esc(w.token)}</a>` : 'The token is not open yet.'}</p>
+          ${(w.payees || []).length ? `<p class="addr">It may pay only: ${w.payees.map((p) => `${esc(p.name)} <a class="more" href="https://solscan.io/account/${esc(p.address)}" target="_blank" rel="noopener">${esc(p.address)}</a>`).join(', ')}</p>` : ''}
+          ${w.ledger.length ? `<table class="ledger"><tbody>${w.ledger.map(led).join('')}</tbody></table>` : none('No payments yet.')}
         </div>
       </section>`;
     },
@@ -320,7 +325,7 @@ const views = {
           <span class="sent" hidden></span>
           <span class="dim">It weighs ideas. It does not take orders.</span>
         </div>
-        <div class="cell in"><ul class="ideas">${s.ideas.map(idea).join('')}</ul></div>
+        <div class="cell in"><ul class="ideas">${s.ideas.map(idea).join('') || `<li>${none('It has not read any ideas yet. Ones it has read appear here with its answer.')}</li>`}</ul></div>
       </section>`;
     },
     ready: () => {
@@ -331,12 +336,17 @@ const views = {
       form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         let ok = false;
+        let said = 'Instar is not live yet, so this was not sent.';
         try {
           const r = await fetch('/api/ideas', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: text.value }) });
-          ok = r.ok && (r.headers.get('content-type') || '').includes('json');
+          if ((r.headers.get('content-type') || '').includes('json')) {
+            const got = await r.json();
+            ok = r.ok && got.ok;
+            said = got.message || said;
+          }
         } catch {}
         note.hidden = false;
-        note.textContent = ok ? 'Sent. It will read it on its next round.' : 'Instar is not live yet, so this was not sent.';
+        note.textContent = said;
         if (ok) text.value = '';
       });
     },
@@ -411,16 +421,17 @@ function tape(s) {
     ['Wallet', `${sol(s.wallet.sol)} SOL`],
     ['Rewards to date', `${sol(s.wallet.rewards_sol)} SOL`],
     ['Stage', `Instar ${s.stage.n}`],
-    ['Body', `v${s.body.version}`],
+    ['Body', s.body.parts.length ? `v${s.body.version}` : 'None yet'],
     ['Parts owned', `${b.owned}/${b.parts}`],
     ['Saving for', n ? `${n.part} ${pct(n.have_sol, n.price_sol)}%` : 'Nothing yet'],
     ['Training', (((s.training || {}).skills || []).find((k) => k.state === 'training') || { name: 'Nothing yet' }).name],
-    ['Last thought', ago(s.journal[0].at)],
+    ['Last thought', s.journal.length ? ago(s.journal[0].at) : 'None yet'],
     ['Ideas read', s.ideas.length],
     ['To its body', `${s.wallet.split.body}%`],
     ['To $LAMPORT', `${s.wallet.split.buyback}%`],
   ];
-  const run = items.map(([k, v]) => `<span>${k}:<b>${esc(v)}</b></span>`).join('') + (s.preview ? '<span class="warn">Preview data:<b>not live yet</b></span>' : '');
+  const flag = s.preview ? ['Preview data', 'not live yet'] : s.mind === 'off' ? ['Mind', 'not switched on yet'] : null;
+  const run = items.map(([k, v]) => `<span>${k}:<b>${esc(v)}</b></span>`).join('') + (flag ? `<span class="warn">${flag[0]}:<b>${flag[1]}</b></span>` : '');
   const el = document.getElementById('tape');
   if (el.dataset.run !== run) {
     el.dataset.run = run;
@@ -446,7 +457,7 @@ async function load() {
       render();
       requestAnimationFrame(() => document.body.classList.remove('cold'));
     } else if (was.now.text !== next.now.text) {
-      page.querySelectorAll('.now').forEach((el) => type(el, next.now.text));
+      page.querySelectorAll('.now').forEach((el) => type(el, thinking(next)));
     }
   } catch {}
 }
