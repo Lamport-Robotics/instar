@@ -98,6 +98,10 @@ class Written(unittest.TestCase):
         told = mind.brief(self.r, snap, [])
         self.assertIn("bench/knee_test.py, version 1, read 2026-12-19 20:40.", told)
         self.assertIn("- Hold with damping.", told)
+        self.r["reviews"].insert(0, {"at": "2026-12-19T20:50:00Z", "path": "bench/knee_test.py", "n": 2, "points": ["More damping."]})
+        told = mind.brief(self.r, snap, [])
+        self.assertIn("- More damping.", told)
+        self.assertNotIn("- Hold with damping.", told)
         live = N(address="", rows=[], sol=0.0, earned=None, at=None)
         (shown,) = state.compose(live)["code"]
         self.assertEqual((shown["path"], shown["n"]), ("bench/knee_test.py", 1))

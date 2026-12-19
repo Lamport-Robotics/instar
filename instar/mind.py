@@ -447,7 +447,10 @@ def brief(record, snap, unread, mode="work"):
     if record.get("reviews"):
         lines += ["", "REVIEW OF YOUR CODE, from Lamport. Fix each point in the file's next version, or say in your journal why you did not."]
         at_now = {f["path"]: f["n"] for f in written.listing()}
-        for v in record["reviews"][:3]:
+        newest = {}
+        for v in record["reviews"]:  # newest first; only the last reading of each file is put before it
+            newest.setdefault(v["path"], v)
+        for v in list(newest.values())[:3]:
             later = at_now.get(v["path"], 0) > v["n"]
             lines += [f"{v['path']}, version {v['n']}, read {v['at'][:16].replace('T', ' ')}." + (f" The file is now at version {at_now[v['path']]}." if later else "") + (f" {v['note']}" if v.get("note") else "")]
             lines += [f"- {p}" for p in v["points"]]
