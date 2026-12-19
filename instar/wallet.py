@@ -20,6 +20,7 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
 DUST = 0.00005  # a bare network fee, not worth a line
 REWARD = "Creator rewards"
 BUYBACK = "$LAMPORT buyback"
+GIVE_UP = 6  # rounds one unreadable transaction may hold the ledger up
 
 
 RATE = "https://api.coinbase.com/v2/prices/SOL-USD/spot"
@@ -68,14 +69,14 @@ def earned(address, mint):
         return None
     try:
         d = _fetch(FEES.format(address=address, mint=mint), agent=BROWSER)
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        return None
-    sol = 0.0
-    for e in (d or {}).get("earned", []):
-        a = e.get("amount") or {}
-        if (e.get("quote") or {}).get("address") == WSOL and a.get("raw") is not None:
-            sol += int(a["raw"]) / 10 ** a.get("decimals", 0)
-    return sol
+        sol = 0.0
+        for e in (d or {}).get("earned", []):
+            a = e.get("amount") or {}
+            if (e.get("quote") or {}).get("address") == WSOL and a.get("raw") is not None:
+                sol += int(a["raw"]) / 10 ** a.get("decimals", 0)
+        return sol
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return None  # pump.fun did not answer, or answered in a shape this does not know
 
 
 def _tokens(meta, address):
@@ -134,10 +135,21 @@ def sync(address, limit=200, pause=0.3):
     found = rpc("getSignaturesForAddress", [address, opts])
     for s in reversed(found):  # oldest first, so stopping half way loses nothing
         if not s.get("err"):
-            tx = rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0, "commitment": "confirmed"}])
+            try:
+                tx = rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1, "commitment": "confirmed"}])
+            except ReadError:
+                # one transaction the node will not give must not stop the ledger for good
+                stuck = book.get("stuck") or {}
+                tries = stuck.get("n", 0) + 1 if stuck.get("sig") == s["signature"] else 1
+                book["stuck"] = {"sig": s["signature"], "n": tries}
+                store.save("ledger", book)
+                if tries < GIVE_UP:
+                    raise
+                print("wallet: left out, could not be read:", s["signature"], flush=True)
+                tx = False
             if tx is None:
                 break  # the node does not have it yet: pick it up next round
-            row = read(tx, s["signature"], address, config.MINT, config.LAMPORT_MINT, config.payees())
+            row = read(tx, s["signature"], address, config.MINT, config.LAMPORT_MINT, config.payees()) if tx else None
             if row:
                 book["rows"].insert(0, row)
             time.sleep(pause)

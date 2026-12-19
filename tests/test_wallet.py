@@ -76,5 +76,35 @@ class View(unittest.TestCase):
         self.assertEqual((v["body_sol"], v["buyback_owed_sol"], v["next"]), (0.0, 0.0, None))
 
 
+
+class Sync(unittest.TestCase):
+    def setUp(self):
+        self.kept = {}
+        self.real = wallet.rpc, wallet.store.load, wallet.store.save, wallet.time.sleep
+        wallet.store.load = lambda name, default=None: self.kept.get(name, default)
+        wallet.store.save = lambda name, value: self.kept.__setitem__(name, value)
+        wallet.time.sleep = lambda s: None
+
+    def tearDown(self):
+        wallet.rpc, wallet.store.load, wallet.store.save, wallet.time.sleep = self.real
+
+    def test_one_unreadable_transaction_does_not_stop_the_ledger_for_good(self):
+        good = tx([ME, SHOP], [0, 9_000_000_000], [1_000_000_000, 8_000_000_000])
+
+        def rpc(method, params, tries=4):
+            if method == "getSignaturesForAddress":
+                return [] if params[1].get("until") == "new" else [{"signature": "new"}, {"signature": "bad"}]
+            if params[0] == "bad":
+                raise wallet.ReadError("getTransaction: ReadError")
+            return good
+
+        wallet.rpc = rpc
+        for _ in range(wallet.GIVE_UP - 1):
+            with self.assertRaises(wallet.ReadError):
+                wallet.sync(ME)
+        rows = wallet.sync(ME)
+        self.assertEqual([r["what"] for r in rows], ["Deposit"])
+        self.assertEqual(self.kept["ledger"]["last"], "new")
+
 if __name__ == "__main__":
     unittest.main()
