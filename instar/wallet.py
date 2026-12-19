@@ -182,7 +182,7 @@ def view(address, rows, sol, earned_sol, wishlist, today=None):
         "sol": None if sol is None else round(sol, 6),
         "body_sol": round(mine, 6),
         "buyback_owed_sol": round(owed, 6),
-        "rewards_sol": round(arrived if earned_sol is None else earned_sol, 6),
+        "rewards_sol": round(max(arrived, earned_sol or 0.0), 6),  # pump.fun's count can run behind what has already arrived
         "split": config.SPLIT,
         "payees": [{"name": k, "address": v} for k, v in config.payees().items()],
         "next": saving and {"part": saving["part"], "price_sol": saving["price_sol"], "have_sol": round(min(mine, saving["price_sol"]), 6)},
