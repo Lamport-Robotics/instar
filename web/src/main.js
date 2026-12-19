@@ -121,7 +121,7 @@ const views = {
           <div><b>${s.wallet.split.body}%</b><p>Instar. Parts, shipping, and what its mind costs to run.</p></div>
           <div><b>${s.wallet.split.buyback}%</b><p>Buys back $LAMPORT.</p></div>
         </div>
-        <p class="fine">The token gives no claim on Instar or on anything it earns. It is how Instar is funded, and that is all it is.</p>
+        <p class="fine">Every payment in and out is on the wallet page, with its transaction.</p>
       </section>
 
       <section class="sec" data-r="stages">
@@ -267,7 +267,7 @@ const views = {
         </li>`;
       const led = (l) => `<tr class="${l.dir}"><td>${day(l.at)}</td><td>${esc(l.what)}</td><td>${l.dir === 'in' ? '+' : '−'}${sol(l.sol)}</td><td>${l.tx ? `<a class="more" href="https://solscan.io/tx/${esc(l.tx)}" target="_blank" rel="noopener">tx</a>` : ''}</td></tr>`;
       return `
-      <section class="head in"><h1>${lines(`<span data-live="sol">${sol(w.sol)}</span> SOL in the wallet`, n ? `${sol(n.price_sol - n.have_sol)} to go for the ${esc(n.part.toLowerCase())}` : 'Nothing chosen to buy yet')}</h1><p class="fade">This is all the money Instar has. It does not hold its own key. It asks for a payment, and people at Lamport sign it, only to addresses listed on this page.</p></section>
+      <section class="head in"><h1>${lines(`<span data-live="sol">${sol(w.sol)}</span> SOL in the wallet`, n ? `${sol(n.price_sol - n.have_sol)} to go for the ${esc(n.part.toLowerCase())}` : 'Nothing chosen to buy yet')}</h1><p class="fade">This is all the money Instar has. Every payment in and out is listed below with its transaction.</p></section>
       <section class="bento" data-r="bento">
         <div class="cell nol s5"><span class="label">Rewards by day, SOL</span><div class="bars">${days.map(bar).join('')}</div></div>
         <div class="cell s3">
@@ -275,7 +275,6 @@ const views = {
           <div class="mini-split">${Array.from({ length: 10 }, (_, i) => `<i${i >= w.split.body / 10 ? ' class="b"' : ''}></i>`).join('')}</div>
           <div class="pair"><div><b>${w.split.body}%</b><span>Instar</span></div><div style="text-align:right"><b class="hot">${w.split.buyback}%</b><span>$LAMPORT buyback</span></div></div>
           ${w.buyback_owed_sol ? `<span class="hot">${sol(w.buyback_owed_sol)} SOL here is waiting to be bought back.</span>` : ''}
-          <span class="dim push">The token gives no claim on Instar or on anything it earns.</span>
         </div>
         <div class="cell s4">
           <span class="label">Next part</span>
@@ -495,11 +494,24 @@ async function load() {
 document.addEventListener('click', (ev) => {
   const copy = ev.target.closest('[data-copy]');
   if (copy) {
-    navigator.clipboard.writeText(copy.dataset.copy).then(() => {
+    const said = () => {
       const was = copy.textContent;
       copy.textContent = 'Copied';
       setTimeout(() => (copy.textContent = was), 1100);
-    });
+    };
+    const pick = () => {
+      // where the browser will not hand over the clipboard: select the address so one key copies it
+      const r = document.createRange();
+      r.selectNodeContents(copy);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      try {
+        if (document.execCommand('copy')) said();
+      } catch {}
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(copy.dataset.copy).then(said, pick);
+    else pick();
     return;
   }
   const a = ev.target.closest('a[data-link]');
