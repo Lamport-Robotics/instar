@@ -13,6 +13,8 @@ let state = null;
 let figs = []; // every drawing of the body on this page
 let unwatch = null;
 let first = true;
+let code = { sig: null, files: [] }; // what it has written, with the text
+let picked = null; // the file open on the code page
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const sol = (n) => Number(n || 0).toFixed(3);
@@ -251,6 +253,46 @@ const views = {
     },
   },
 
+  '/code': {
+    band: 5,
+    html: (s) => {
+      const files = s.code || [];
+      const open = files.find((f) => f.path === picked) || files[0];
+      const kept = open && code.files.find((f) => f.path === open.path);
+      const runs = (s.asks || []).filter((a) => a.kind === 'bench');
+      const total = files.reduce((n, f) => n + f.lines, 0);
+      const file = (f) => `<li data-file="${esc(f.path)}"${f.path === open.path ? ' class="on"' : ''}><div><b>${esc(f.path)}</b><span>${esc(f.why)}</span></div><em class="chip q">v${f.n}</em></li>`;
+      const src = (text) => text.replace(/\n$/, '').split('\n').map((l) => `<span${/^\s*(#|<!--)/.test(l) ? ' class="c"' : ''}>${esc(l) || ' '}</span>`).join('');
+      const past = (v) => `<li><span>${esc(v.why)}</span><em class="chip q">v${v.n}, ${ago(v.at)}</em></li>`;
+      return `
+      <section class="head in"><h1>${lines('The code for its body', 'Written by Instar')}</h1><p class="fade">Programs for the parts on its bench, and the model of its body for simulation. Instar writes every line. A person at Lamport runs a program once the part is on the bench.</p></section>
+      <section class="code">
+        <aside class="cell nol in">
+          <span class="label">${files.length ? `${files.length} ${files.length === 1 ? 'file' : 'files'}, ${total} lines` : 'Nothing written yet'}</span>
+          ${files.length ? `<ul class="files">${files.map(file).join('')}</ul>` : none('Its first program is the one that will move its knee motor.')}
+          ${runs.length ? `<span class="label">Asked to be run on the bench</span><ul class="skills">${runs.map((a) => `<li><div><b>${esc(a.path)}</b><span>${esc(a.result || a.why)}</span></div><em class="chip ${a.state === 'asked' ? 'q' : ''}">${a.state === 'asked' ? 'Waiting' : esc(a.state)}</em></li>`).join('')}</ul>` : ''}
+          <a class="more" href="https://github.com/Lamport-Robotics/instar/tree/main/written" target="_blank" rel="noopener">The same files on GitHub <span>→</span></a>
+        </aside>
+        <div class="cell in view">
+          ${open ? `
+          <header><span class="label">${esc(open.path)}</span><span class="dim">${open.lines} lines. Version ${open.n}, changed ${ago(open.at)}.</span></header>
+          <pre class="source">${kept ? src(kept.text) : ''}</pre>
+          ${kept && kept.log.length > 1 ? `<span class="label">How it changed</span><ul class="past">${kept.log.map(past).join('')}</ul>` : ''}` : none('When it writes a file, the whole of it is shown here, line by line.')}
+        </div>
+      </section>`;
+    },
+    ready: () => {
+      readCode();
+      page.querySelectorAll('[data-file]').forEach((li) =>
+        li.addEventListener('click', () => {
+          picked = li.dataset.file;
+          soft();
+          window.scrollTo(0, Math.min(window.scrollY, page.querySelector('.code').offsetTop));
+        }),
+      );
+    },
+  },
+
   '/wallet': {
     band: 4,
     html: (s) => {
@@ -390,6 +432,18 @@ function mount(el, opts) {
   return f;
 }
 
+const codeSig = (s) => (s.code || []).map((f) => `${f.path}:${f.n}`).join('|');
+
+async function readCode() {
+  const sig = codeSig(state);
+  if (code.sig === sig) return;
+  try {
+    const got = await (await fetch('/api/code', { cache: 'no-store' })).json();
+    code = { sig, files: got.files || [] };
+    if (location.pathname === '/code') soft();
+  } catch {}
+}
+
 const lightAll = (ids) => figs.forEach((f) => f.main && f.light(ids));
 
 function render() {
@@ -433,6 +487,7 @@ function tape(s) {
     ['Training', (((s.training || {}).skills || []).find((k) => k.state === 'training' || k.state === 'asked') || { name: 'Nothing yet' }).name],
     ['Token', s.wallet.token ? 'live on pump.fun' : 'not open yet'],
     ['Last thought', s.journal.length ? ago(s.journal[0].at) : 'None yet'],
+    ['Code written', (s.code || []).length ? `${s.code.reduce((n, f) => n + f.lines, 0)} lines` : 'None yet'],
     ['Ideas read', s.ideas.length],
     ['To its body', `${s.wallet.split.body}%`],
     ['To $LAMPORT', `${s.wallet.split.buyback}%`],
@@ -461,7 +516,7 @@ function live() {
 }
 
 // what would make the page out of date: something new written, bought, asked or answered
-const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).length, s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join()].join('|');
+const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).length, codeSig(s), s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join()].join('|');
 
 function soft() {
   const y = window.scrollY;
