@@ -93,6 +93,11 @@ class Written(unittest.TestCase):
         self.assertIn("CODE YOU HAVE WRITTEN. read_code gives you a file whole.\n- none yet", mind.brief(self.r, snap, []))
         self.write()
         self.assertIn("- bench/knee_test.py: 4 lines, version 1", mind.brief(self.r, snap, []))
+        self.r["reviews"] = [{"at": "2026-12-19T20:40:00Z", "path": "bench/knee_test.py", "n": 1, "note": "Read whole.", "points": ["Hold with damping."]}]
+        self.assertIn("REVIEW OF YOUR CODE, from Lamport", mind.brief(self.r, snap, []))
+        told = mind.brief(self.r, snap, [])
+        self.assertIn("bench/knee_test.py, version 1, read 2026-12-19 20:40.", told)
+        self.assertIn("- Hold with damping.", told)
         live = N(address="", rows=[], sol=0.0, earned=None, at=None)
         (shown,) = state.compose(live)["code"]
         self.assertEqual((shown["path"], shown["n"]), ("bench/knee_test.py", 1))

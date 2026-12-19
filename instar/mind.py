@@ -444,6 +444,13 @@ def brief(record, snap, unread, mode="work"):
         lines.append(f"- saving for: {snap['next']['part']}, {snap['next']['price_sol']:.3f} SOL")
     lines += ["", "THINGS YOU ASKED LAMPORT FOR"] + ([f"- {a['what']} ({a['state']}, {a['at'][:10]})" + (f": {a['result']}" if a.get("result") else "") for a in record["asks"][:8]] or ["- nothing yet"])
     lines += ["", "CODE YOU HAVE WRITTEN. read_code gives you a file whole."] + ([f"- {f['path']}: {f['lines']} lines, version {f['n']}, changed {f['at'][:16].replace('T', ' ')}. {f['why']}" for f in written.listing()] or ["- none yet"])
+    if record.get("reviews"):
+        lines += ["", "REVIEW OF YOUR CODE, from Lamport. Fix each point in the file's next version, or say in your journal why you did not."]
+        at_now = {f["path"]: f["n"] for f in written.listing()}
+        for v in record["reviews"][:3]:
+            later = at_now.get(v["path"], 0) > v["n"]
+            lines += [f"{v['path']}, version {v['n']}, read {v['at'][:16].replace('T', ' ')}." + (f" The file is now at version {at_now[v['path']]}." if later else "") + (f" {v['note']}" if v.get("note") else "")]
+            lines += [f"- {p}" for p in v["points"]]
     lines += ["", "YOUR PLAN"] + ([f"- [{s['state']}] {s['step']}" for s in record["plan"]] or ["- none yet. Make one."])
     lines += ["", "YOUR NOTES", record["notes"] or "(empty)"]
     lines += ["", "YOUR LAST JOURNAL ENTRIES, newest first"] + ([f"- {e['at'][:16]} {e['kind']}: {e['text']}" + (f" Verdict: {e['verdict']}" if e.get("verdict") else "") for e in record["journal"][:8]] or ["- none. You have written nothing yet: say who you are and what you are about to do, then start."])

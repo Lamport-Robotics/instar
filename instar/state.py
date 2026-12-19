@@ -49,6 +49,7 @@ def compose(live):
         s["journal"] = rec["journal"][:80]
         s["plan"] = rec["plan"]
         s["asks"] = rec["asks"][:12]
+        s["reviews"] = (rec.get("reviews") or [])[:12]
         if rec["height_m"]:
             versions = rec["versions"]
             s["body"] = dict(body.build(rec["height_m"], rec["picks"], rec["other"]), version=versions[0]["v"] if versions else "0", note=versions[0]["why"] if versions else "", versions=versions)
