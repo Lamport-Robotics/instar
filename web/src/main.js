@@ -7,7 +7,7 @@ import { icons, mark } from './icons.js';
 const field = createField(document.getElementById('field'));
 const wipe = createWipe(document.getElementById('wipe'));
 const page = document.getElementById('page');
-document.getElementById('mark').innerHTML = mark;
+document.getElementById('mark').innerHTML = '<img src="/favicon.svg" width="18" height="18" alt="" style="display:block;border-radius:3px" />';
 
 let state = null;
 let figs = []; // every drawing of the body on this page
