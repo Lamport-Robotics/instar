@@ -54,6 +54,14 @@ function sources(list) {
   return `<ul class="src">${real.map(row).join('')}</ul>`;
 }
 
+// what backs a purchase: where it was bought, the card payment, and the transfer on the chain
+function proof(a) {
+  const rows = (a.links || []).map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a></li>`);
+  if (a.tx) rows.push(`<li><a href="https://solscan.io/tx/${esc(a.tx)}" target="_blank" rel="noopener">Wallet to card, on chain</a></li>`);
+  if (a.kast) rows.push(`<li><span>KAST transaction ${esc(a.kast)}</span></li>`);
+  return rows.length ? `<ul class="src">${rows.join('')}</ul>` : '';
+}
+
 function entry(e) {
   const head = `<time class="when">${ago(e.at)}</time><span class="kind">${KIND[e.kind] || esc(e.kind)}</span>`;
   if (e.kind === 'dilemma') {
@@ -226,7 +234,7 @@ const views = {
         </div>
         <div class="cell" style="--d:.08s">
           <span class="label">What it has asked Lamport for</span>
-          ${(s.asks || []).length ? `<ul class="skills">${s.asks.map((a) => `<li><div><b>${esc(a.what)}</b><span>${esc(a.result || a.why)}</span></div><em class="chip ${a.state === 'asked' ? 'q' : ''}">${{ asked: 'Waiting', funded: 'Paid for', ordered: 'Ordered', arrived: 'Arrived' }[a.state] || esc(a.state)}</em></li>`).join('')}</ul>` : none('Nothing yet. It asks for a simulation when a whole body is chosen, and for a part when it can pay for it.')}
+          ${(s.asks || []).length ? `<ul class="skills">${s.asks.map((a) => `<li><div><b>${esc(a.what)}</b><span>${esc(a.result || a.why)}</span>${proof(a)}</div><em class="chip ${a.state === 'asked' ? 'q' : ''}">${{ asked: 'Waiting', funded: 'Paid for', ordered: 'Ordered', arrived: 'Arrived' }[a.state] || esc(a.state)}</em></li>`).join('')}</ul>` : none('Nothing yet. It asks for a simulation when a whole body is chosen, and for a part when it can pay for it.')}
         </div>
         <div class="cell" style="--d:.16s">
           <span class="label">Load on each joint, standing still</span>
@@ -263,6 +271,7 @@ const views = {
       const total = files.reduce((n, f) => n + f.lines, 0);
       const file = (f) => `<li data-file="${esc(f.path)}"${f.path === open.path ? ' class="on"' : ''}><div><b>${esc(f.path)}</b><span>${esc(f.why)}</span></div><em class="chip q">v${f.n}</em></li>`;
       const src = (text) => text.replace(/\n$/, '').split('\n').map((l) => `<span${/^\s*(#|<!--)/.test(l) ? ' class="c"' : ''}>${esc(l) || ' '}</span>`).join('');
+      const read = (s.reviews || []).filter((v) => open && v.path === open.path);
       const past = (v) => `<li><span>${esc(v.why)}</span><em class="chip q">v${v.n}, ${ago(v.at)}</em></li>`;
       return `
       <section class="head in"><h1>${lines('The code for its body', 'Written by Instar')}</h1><p class="fade">Programs for the parts on its bench, and the model of its body for simulation. Instar writes every line. A person at Lamport runs a program once the part is on the bench.</p></section>
@@ -277,6 +286,7 @@ const views = {
           ${open ? `
           <header><span class="label">${esc(open.path)}</span><span class="dim">${open.lines} lines. Version ${open.n}, changed ${ago(open.at)}.</span></header>
           <pre class="source">${kept ? src(kept.text) : ''}</pre>
+          ${read.length ? `<span class="label">Read at Lamport</span>${read.map((v) => `<p class="dim">Version ${v.n}, ${ago(v.at)}. ${esc(v.note || '')}</p><ol class="read">${v.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>`).join('')}` : ''}
           ${kept && kept.log.length > 1 ? `<span class="label">How it changed</span><ul class="past">${kept.log.map(past).join('')}</ul>` : ''}` : none('When it writes a file, the whole of it is shown here, line by line.')}
         </div>
       </section>`;
@@ -516,7 +526,7 @@ function live() {
 }
 
 // what would make the page out of date: something new written, bought, asked or answered
-const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).length, codeSig(s), s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join()].join('|');
+const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).map((a) => a.state + (a.kast || '')).join(), codeSig(s), (s.reviews || []).length, s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join()].join('|');
 
 function soft() {
   const y = window.scrollY;
