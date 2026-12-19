@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from . import config, ideas, state, store, wallet
+from . import config, ideas, state, store, wallet, written
 
 
 class Live:
@@ -56,6 +56,18 @@ def composed():
     return _made[1]
 
 
+def code():
+    """Everything Instar has written, with the text, as bytes. Put together again only when a file changes."""
+    index = config.DATA / "written.json"
+    stamp = index.stat().st_mtime_ns if index.exists() else 0
+    if _code[0] != stamp:
+        _code[:] = [stamp, json.dumps(written.whole(), ensure_ascii=False).encode()]
+    return _code[1]
+
+
+_code = [None, b""]
+
+
 def publish(every=2):
     """Keep the page's state on disk as one file. With many people watching, the web server in
     front hands that file out and this process is left to take messages."""
@@ -68,6 +80,12 @@ def publish(every=2):
             tmp = config.PUBLIC / "state.tmp"
             tmp.write_bytes(composed())
             os.replace(tmp, config.PUBLIC / "state.json")
+            was = _code[0]
+            text = code()
+            if was != _code[0] or not (config.PUBLIC / "code.json").exists():
+                tmp = config.PUBLIC / "code.tmp"
+                tmp.write_bytes(text)
+                os.replace(tmp, config.PUBLIC / "code.json")
         except OSError as e:
             print("publish:", e, flush=True)
         time.sleep(every)
@@ -102,6 +120,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path in ("/api/state", "/api/state.json"):
             return self._send(200, composed(), "application/json")
+        if path in ("/api/code", "/api/code.json"):
+            return self._send(200, code(), "application/json")
         if path.startswith("/api/"):
             return self._json(404, {"ok": False})
         # the built site, for running everything on one machine

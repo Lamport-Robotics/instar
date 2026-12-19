@@ -2,7 +2,7 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 
-from . import body, ideas, store, wallet
+from . import body, ideas, store, wallet, written
 
 UNBORN = {
     "stage": {"n": 0, "title": "Mind only", "since": None},
@@ -65,6 +65,7 @@ def compose(live):
     for w in s["wishlist"]:
         if w.get("status") == "saving":
             w["have_sol"] = s["wallet"]["next"]["have_sol"]
+    s["code"] = [{k: f[k] for k in ("path", "lines", "n", "at", "first", "why")} for f in written.listing()]
     s["ideas"] = ideas.shown()
     s["at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return s
