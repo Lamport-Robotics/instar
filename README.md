@@ -26,8 +26,3 @@ The mind's instructions live in `instar/prompt.md`, which is not in the reposito
     .venv/bin/python -m instar.mind --loop  # keep thinking, paced by INSTAR_DAILY_USD
 
 Tests: `python3 -m unittest discover -s tests`
-
-## limits
-
-- Nothing has been bought and nothing has been simulated. The load check is statics, not a simulation.
-- The mind cannot move money or place an order. It asks, and a person does it.
