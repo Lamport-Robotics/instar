@@ -49,6 +49,16 @@ class Read(unittest.TestCase):
         t = tx([ME, wallet.STREAMFLOW], [1_000_000_000, 0], [785_000_000, 0], [(ME, TOKEN, (30_000_000, 0))])
         self.assertEqual(self.line(t, mint=TOKEN)["what"], wallet.LOCKED)
 
+    def test_dollars_to_the_card(self):
+        t = tx([ME, SHOP], [1_000_000_000, 0], [999_920_000, 0], [(ME, wallet.USDC, (323.78, 0.78)), (SHOP, wallet.USDC, (0, 323))])
+        row = self.line(t, payees={"Card top-up": SHOP})
+        self.assertEqual((row["dir"], row["what"]), ("out", "Paid: Card top-up, 323 USDC"))
+        self.assertIsNone(self.line(tx([ME, SHOP], [1_000_000_000, 0], [999_995_000, 0], [(ME, wallet.USDC, (5, 0)), (SHOP, wallet.USDC, (0, 5))])))
+
+    def test_swapping_sol_for_dollars(self):
+        t = tx([ME, PUMP], [9_000_000_000, 0], [3_600_000_000, 0], [(ME, wallet.USDC, (0, 322.78))])
+        self.assertEqual(self.line(t)["what"], "Swapped SOL for USDC")
+
     def test_buyback(self):
         row = self.line(tx([ME, PUMP], [1_000_000_000, 0], [987_000_000, 0], [(ME, LAMPORT, (0, 5000))]), lamport_mint=LAMPORT)
         self.assertEqual((row["dir"], row["sol"], row["what"]), ("out", 0.013, wallet.BUYBACK))

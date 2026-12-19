@@ -22,6 +22,7 @@ REWARD = "Creator rewards"
 BUYBACK = "$LAMPORT buyback"
 OPENED = "Opened its token on pump.fun"
 LOCKED = "Locked its own tokens"
+USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 STREAMFLOW = "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m"  # token locks
 GIVE_UP = 6  # rounds one unreadable transaction may hold the ledger up
 
@@ -104,11 +105,19 @@ def read(tx, signature, address, mint="", lamport_mint="", payees=None):
         return None
     i = keys.index(address)
     delta = (meta["postBalances"][i] - meta["preBalances"][i]) / LAMPORTS
+    tokens = _tokens(meta, address)
+    at = datetime.fromtimestamp(tx.get("blockTime") or 0, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if tokens.get(USDC, 0) < 0:  # dollars sent on: to a listed address this is a payment, whatever the network fee was
+        for name, to in (payees or {}).items():
+            got = _tokens(meta, to).get(USDC, 0)
+            if got > 0:
+                return {"at": at, "dir": "out", "sol": round(abs(delta), 6), "what": f"Paid: {name}, {got:,.0f} USDC", "tx": signature}
     if abs(delta) < DUST:
         return None
-    tokens = _tokens(meta, address)
     what = "Other"
-    if delta > 0:
+    if delta < 0 and tokens.get(USDC, 0) > 0:
+        what = "Swapped SOL for USDC"
+    elif delta > 0:
         if any(v < 0 for v in tokens.values()):
             what = "Sold tokens"
         elif PUMP & set(keys):
@@ -126,7 +135,6 @@ def read(tx, signature, address, mint="", lamport_mint="", payees=None):
             if to in keys and meta["postBalances"][keys.index(to)] > meta["preBalances"][keys.index(to)]:
                 what = f"Paid: {name}"
                 break
-    at = datetime.fromtimestamp(tx.get("blockTime") or 0, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"at": at, "dir": "in" if delta > 0 else "out", "sol": round(abs(delta), 6), "what": what, "tx": signature}
 
 
