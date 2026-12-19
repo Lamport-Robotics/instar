@@ -7,3 +7,5 @@ shots/
 .DS_Store
 __pycache__/
 .venv/
+data/
+instar/prompt.md

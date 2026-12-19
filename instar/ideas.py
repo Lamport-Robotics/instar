@@ -40,14 +40,15 @@ def accept(text, ip, now=None):
     times = [t for t in _recent.get(ip, []) if now - t < WINDOW]
     if len(times) >= EACH:
         return False, "That is three in an hour. It reads slowly. Try again later."
-    held = store.load("ideas", [])
-    if sum(1 for i in held if i["status"] == "new") >= WAITING:
-        return False, "It has a lot to read right now. Try again later."
-    _recent[ip] = times + [now]
-    at = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    held.insert(0, {"at": at, "from": _who(ip), "text": text, "reply": None, "status": "new"})
-    store.save("ideas", held[:2000])
-    return True, "Sent. It will read it on its next round."
+    who = _who(ip)
+    with store.held("ideas", []) as held:
+        if sum(1 for i in held if i["status"] == "new") >= WAITING:
+            return False, "It has a lot to read right now. Try again later."
+        _recent[ip] = times + [now]
+        at = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        held.insert(0, {"id": secrets.token_hex(3), "at": at, "from": who, "text": text, "reply": None, "status": "new"})
+        del held[2000:]
+    return True, "Sent. It reads its messages every few minutes."
 
 
 def shown(limit=50):
