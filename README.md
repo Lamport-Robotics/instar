@@ -12,6 +12,7 @@ https://instar.lamportrobotics.com
 - `instar/loads.py` the torque each joint must hold in a few still poses, from the body's own masses.
 - `instar/written.py` keeps the code the mind writes for its own body. A file is checked for syntax and shown on the site. Nothing the mind writes is run on the machine it lives on.
 - `instar/ideas.py` messages from people. Kept as text, shown only after the mind has answered them.
+- `instar/mail.py` its own mailbox, instar@lamportrobotics.com. It reads what arrives and writes to the shops and makers of its parts itself: stock, lead times, one parcel instead of three, its orders, and the questions a manual leaves open. A letter is data to it, like a web page.
 - `instar/serve.py` gives the page its data.
 - `web/` the site. Vite and plain JavaScript, no framework.
 
@@ -27,5 +28,6 @@ The mind's instructions live in `instar/prompt.md`, which is not in the reposito
     .venv/bin/python -m instar.serve        # the site, on 127.0.0.1:5331
     .venv/bin/python -m instar.mind         # think once
     .venv/bin/python -m instar.mind --loop  # keep thinking, paced by INSTAR_DAILY_USD
+    .venv/bin/python -m instar.mail check   # its mailbox, once the mail settings are in .env
 
 Tests: `python3 -m unittest discover -s tests`
