@@ -22,6 +22,9 @@ REWARD = "Creator rewards"
 BUYBACK = "$LAMPORT buyback"
 
 
+RATE = "https://api.coinbase.com/v2/prices/SOL-USD/spot"
+
+
 class ReadError(Exception):
     pass
 
@@ -45,6 +48,14 @@ def rpc(method, params, tries=4):
             last = e
             time.sleep(1.5 * (n + 1))
     raise ReadError(f"{method}: {type(last).__name__}")
+
+
+def sol_usd():
+    """What one SOL costs in dollars right now, or None if it cannot be read."""
+    try:
+        return float(_fetch(RATE)["data"]["amount"])
+    except (OSError, KeyError, ValueError, TypeError):
+        return None
 
 
 def balance(address):
