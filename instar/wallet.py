@@ -1,0 +1,171 @@
+"""Instar's wallet, read from the chain. Read only: there is no key in this
+project, and nothing here can sign or send."""
+import json
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+from . import config, store
+
+LAMPORTS = 1_000_000_000
+WSOL = "So11111111111111111111111111111111111111112"
+PUMP = {
+    "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",  # pump.fun
+    "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",  # pump swap
+    "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ",  # pump fees
+}
+FEES = "https://frontend-api-v3.pump.fun/fees/creator/{address}?mint={mint}"
+BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+DUST = 0.00005  # a bare network fee, not worth a line
+REWARD = "Creator rewards"
+BUYBACK = "$LAMPORT buyback"
+
+
+class ReadError(Exception):
+    pass
+
+
+def _fetch(url, body=None, agent="instar"):
+    head = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": agent}
+    with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=head), timeout=20) as r:
+        return json.loads(r.read())
+
+
+def rpc(method, params, tries=4):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    last = None
+    for n in range(tries):
+        try:
+            out = _fetch(config.RPC, body)
+            if "error" in out:
+                raise ReadError(out["error"].get("message", "rpc error"))
+            return out["result"]
+        except (urllib.error.URLError, TimeoutError, ValueError, ReadError) as e:
+            last = e
+            time.sleep(1.5 * (n + 1))
+    raise ReadError(f"{method}: {type(last).__name__}")
+
+
+def balance(address):
+    return rpc("getBalance", [address, {"commitment": "confirmed"}])["value"] / LAMPORTS
+
+
+def earned(address, mint):
+    """Every creator reward the token has paid this wallet, as pump.fun counts it."""
+    if not mint:
+        return None
+    try:
+        d = _fetch(FEES.format(address=address, mint=mint), agent=BROWSER)
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return None
+    sol = 0.0
+    for e in (d or {}).get("earned", []):
+        a = e.get("amount") or {}
+        if (e.get("quote") or {}).get("address") == WSOL and a.get("raw") is not None:
+            sol += int(a["raw"]) / 10 ** a.get("decimals", 0)
+    return sol
+
+
+def _tokens(meta, address):
+    """How much of each token the wallet gained or lost in one transaction."""
+    moved = {}
+    for field, sign in (("preTokenBalances", -1), ("postTokenBalances", 1)):
+        for t in meta.get(field) or []:
+            if t.get("owner") == address:
+                amount = float((t.get("uiTokenAmount") or {}).get("uiAmountString") or 0)
+                moved[t["mint"]] = moved.get(t["mint"], 0.0) + sign * amount
+    return moved
+
+
+def read(tx, signature, address, mint="", lamport_mint="", payees=None):
+    """One line of the ledger from one transaction, or None if it moved none of Instar's SOL."""
+    meta = (tx or {}).get("meta") or {}
+    if not tx or meta.get("err"):
+        return None
+    keys = [k["pubkey"] if isinstance(k, dict) else k for k in tx["transaction"]["message"]["accountKeys"]]
+    if address not in keys:
+        return None
+    i = keys.index(address)
+    delta = (meta["postBalances"][i] - meta["preBalances"][i]) / LAMPORTS
+    if abs(delta) < DUST:
+        return None
+    tokens = _tokens(meta, address)
+    what = "Other"
+    if delta > 0:
+        if any(v < 0 for v in tokens.values()):
+            what = "Sold tokens"
+        elif PUMP & set(keys):
+            what = REWARD
+        else:
+            what = "Deposit"
+    elif lamport_mint and tokens.get(lamport_mint, 0) > 0:
+        what = BUYBACK
+    elif mint and tokens.get(mint, 0) > 0:
+        what = "Bought its own token"
+    else:
+        for name, to in (payees or {}).items():
+            if to in keys and meta["postBalances"][keys.index(to)] > meta["preBalances"][keys.index(to)]:
+                what = f"Paid: {name}"
+                break
+    at = datetime.fromtimestamp(tx.get("blockTime") or 0, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"at": at, "dir": "in" if delta > 0 else "out", "sol": round(abs(delta), 6), "what": what, "tx": signature}
+
+
+def sync(address, limit=200, pause=0.3):
+    """Bring the ledger up to date with the chain. Returns its rows, newest first."""
+    book = store.load("ledger", {})
+    if book.get("address") != address:
+        book = {"address": address, "last": None, "rows": []}
+    opts = {"limit": limit}
+    if book["last"]:
+        opts["until"] = book["last"]
+    found = rpc("getSignaturesForAddress", [address, opts])
+    for s in reversed(found):  # oldest first, so stopping half way loses nothing
+        if not s.get("err"):
+            tx = rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0, "commitment": "confirmed"}])
+            if tx is None:
+                break  # the node does not have it yet: pick it up next round
+            row = read(tx, s["signature"], address, config.MINT, config.LAMPORT_MINT, config.payees())
+            if row:
+                book["rows"].insert(0, row)
+            time.sleep(pause)
+        book["last"] = s["signature"]
+        store.save("ledger", book)
+    return book["rows"]
+
+
+def view(address, rows, sol, earned_sol, wishlist, today=None):
+    """The wallet as the page shows it."""
+    arrived = sum(r["sol"] for r in rows if r["what"] == REWARD)
+    bought = sum(r["sol"] for r in rows if r["what"] == BUYBACK)
+    owed = max(0.0, arrived * config.SPLIT["buyback"] / 100 - bought)
+    mine = max(0.0, (sol or 0.0) - owed)
+    today = today or datetime.now(timezone.utc).date()
+    days = []
+    for back in range(6, -1, -1):
+        day = (today - timedelta(days=back)).isoformat()
+        days.append({"day": day, "rewards_sol": round(sum(r["sol"] for r in rows if r["what"] == REWARD and r["at"][:10] == day), 6)})
+    saving = next((w for w in wishlist if w.get("status") == "saving"), None)
+    return {
+        "address": address or None,
+        "token": config.MINT or None,
+        "sol": None if sol is None else round(sol, 6),
+        "body_sol": round(mine, 6),
+        "buyback_owed_sol": round(owed, 6),
+        "rewards_sol": round(arrived if earned_sol is None else earned_sol, 6),
+        "split": config.SPLIT,
+        "payees": [{"name": k, "address": v} for k, v in config.payees().items()],
+        "next": saving and {"part": saving["part"], "price_sol": saving["price_sol"], "have_sol": round(min(mine, saving["price_sol"]), 6)},
+        "days": days,
+        "ledger": rows[:200],
+    }
+
+
+if __name__ == "__main__":
+    import sys
+
+    who = sys.argv[1] if len(sys.argv) > 1 else config.WALLET
+    print("balance", balance(who), "SOL")
+    print("earned ", earned(who, config.MINT))
+    print("ledger ", len(sync(who)), "rows")

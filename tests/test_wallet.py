@@ -1,0 +1,80 @@
+import unittest
+from datetime import date
+
+from instar import config, wallet
+
+ME = "HtZJ8d8YsAL4k1twhYHnvspSjt6KELTPN9zaC94pXBTE"
+SHOP = "ShopShopShopShopShopShopShopShopShopShopShop"
+TOKEN = "TokenTokenTokenTokenTokenTokenTokenTokenToken"
+LAMPORT = "LampLampLampLampLampLampLampLampLampLampLamp"
+PUMP = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
+
+
+def tx(keys, pre, post, tokens=(), err=None, at=1797638400):
+    def side(i):
+        return [{"owner": o, "mint": m, "uiTokenAmount": {"uiAmountString": str(a[i])}} for o, m, a in tokens]
+
+    return {
+        "blockTime": at,
+        "transaction": {"message": {"accountKeys": [{"pubkey": k} for k in keys]}},
+        "meta": {"err": err, "preBalances": pre, "postBalances": post, "preTokenBalances": side(0), "postTokenBalances": side(1)},
+    }
+
+
+class Read(unittest.TestCase):
+    def line(self, t, **kw):
+        return wallet.read(t, "sig", ME, **kw)
+
+    def test_reward(self):
+        row = self.line(tx([ME, PUMP], [1_000_000_000, 0], [1_065_000_000, 0]))
+        self.assertEqual((row["dir"], row["sol"], row["what"]), ("in", 0.065, wallet.REWARD))
+
+    def test_plain_deposit(self):
+        self.assertEqual(self.line(tx([ME, SHOP], [0, 9_000_000_000], [1_000_000_000, 8_000_000_000]))["what"], "Deposit")
+
+    def test_selling_tokens_is_not_a_reward(self):
+        row = self.line(tx([ME, PUMP], [0, 0], [500_000_000, 0], [(ME, TOKEN, (1000, 0))]), mint=TOKEN)
+        self.assertEqual(row["what"], "Sold tokens")
+
+    def test_buyback(self):
+        row = self.line(tx([ME, PUMP], [1_000_000_000, 0], [987_000_000, 0], [(ME, LAMPORT, (0, 5000))]), lamport_mint=LAMPORT)
+        self.assertEqual((row["dir"], row["sol"], row["what"]), ("out", 0.013, wallet.BUYBACK))
+
+    def test_payment_to_a_listed_address(self):
+        row = self.line(tx([ME, SHOP], [3_000_000_000, 0], [1_100_000_000, 1_900_000_000]), payees={"Parts": SHOP})
+        self.assertEqual(row["what"], "Paid: Parts")
+
+    def test_payment_to_an_unlisted_address_is_not_named(self):
+        self.assertEqual(self.line(tx([ME, SHOP], [3_000_000_000, 0], [1_100_000_000, 1_900_000_000]))["what"], "Other")
+
+    def test_failed_and_fee_only_are_left_out(self):
+        self.assertIsNone(self.line(tx([ME], [1_000_000_000], [900_000_000], err={"x": 1})))
+        self.assertIsNone(self.line(tx([ME], [1_000_000_000], [999_995_000])))
+
+    def test_someone_elses_transaction(self):
+        self.assertIsNone(self.line(tx([SHOP], [1], [2])))
+
+
+class View(unittest.TestCase):
+    def test_a_fifth_of_what_arrived_waits_for_the_buyback(self):
+        rows = [
+            {"at": "2026-12-20T10:00:00Z", "dir": "in", "sol": 1.0, "what": wallet.REWARD, "tx": "a"},
+            {"at": "2026-12-20T11:00:00Z", "dir": "out", "sol": 0.05, "what": wallet.BUYBACK, "tx": "b"},
+        ]
+        wish = [{"part": "First knee motor", "price_sol": 0.5, "status": "saving"}]
+        v = wallet.view(ME, rows, 0.95, None, wish, today=date(2026, 12, 20))
+        self.assertAlmostEqual(v["buyback_owed_sol"], 0.15)
+        self.assertAlmostEqual(v["body_sol"], 0.80)
+        self.assertEqual(v["next"]["have_sol"], 0.5)  # never more than the part costs
+        self.assertEqual(v["rewards_sol"], 1.0)
+        self.assertEqual(len(v["days"]), 7)
+        self.assertEqual(v["days"][-1], {"day": "2026-12-20", "rewards_sol": 1.0})
+        self.assertEqual(config.SPLIT, {"body": 80, "buyback": 20})
+
+    def test_an_empty_wallet(self):
+        v = wallet.view(ME, [], 0.0, None, [])
+        self.assertEqual((v["body_sol"], v["buyback_owed_sol"], v["next"]), (0.0, 0.0, None))
+
+
+if __name__ == "__main__":
+    unittest.main()
