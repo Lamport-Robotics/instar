@@ -92,6 +92,19 @@ class Mind(unittest.TestCase):
         self.assertEqual([c.id for c in calls], ["b"])
         self.assertEqual(len(mind.echo(blocks[:2])[0]), 2)
 
+    def test_what_its_own_code_printed_is_not_a_page(self):
+        ran = N(type="bash_code_execution_tool_result", to_dict=lambda: {"content": {"stdout": "see https://made.up/price"}})
+        self.assertEqual(mind.pages_in([ran]), set())
+
+    def test_the_pause_stretches_so_the_day_is_never_used_up_early(self):
+        day = mind.DAILY_USD * (1 - mind.ANSWERS)
+        noon = 12 * 3600
+        self.assertEqual(mind.gap(0.01, 0.0, noon), mind.GAP[0])  # a cheap one: back at once
+        steady = mind.gap(day / 100, day / 2, noon)  # half the day and half the money left
+        self.assertAlmostEqual(steady, 864, delta=1)
+        self.assertGreater(mind.gap(day / 100, day * 0.9, noon), steady)  # little left: slower
+        self.assertEqual(mind.gap(1.0, day, noon), mind.GAP[1])  # nothing left: the longest pause, never a stop
+
     def test_cost(self):
         u = N(input_tokens=1_000_000, output_tokens=100_000, cache_creation_input_tokens=0, cache_read_input_tokens=1_000_000, server_tool_use=N(web_search_requests=10))
         self.assertAlmostEqual(mind.cost(u, "claude-opus-5-5"), 4 + 2 + 0.2 + 0.1)

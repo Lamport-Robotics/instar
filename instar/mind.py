@@ -18,13 +18,14 @@ EFFORT = os.environ.get("INSTAR_EFFORT", "high")
 DAILY_USD = float(os.environ.get("INSTAR_DAILY_USD", "5"))  # all thinking in one UTC day
 SITTING_USD = {"work": float(os.environ.get("INSTAR_SITTING_USD", "1.2")), "answer": 0.3}
 ANSWERS = 0.25  # the share of a day's limit that answering people may use
-GAP = (180, int(os.environ.get("INSTAR_MAX_GAP_MIN", "20")) * 60)  # shortest and longest pause between working sittings, seconds
+GAP = (180, int(os.environ.get("INSTAR_MAX_GAP_MIN", "40")) * 60)  # shortest and longest pause between working sittings, seconds
 ANSWER_GAP = 120  # seconds between two sittings spent on messages
 TURNS = 30
 # list prices in dollars per million tokens (in, out, cached read) and per web search, used to
 # keep to the daily limit. The real bill is on the Console.
 PRICE = {"claude-opus-5-5": (4.0, 20.0, 0.2), "claude-fable-5-2": (8.0, 40.0, 0.2), "claude-sonnet-5-5": (2.0, 10.0, 0.1)}
 SEARCH_USD = 0.01
+SANDBOX = ("bash_code_execution", "text_editor_code_execution")  # what it runs and writes in its sandbox
 PROMPT = config.ROOT / "instar" / "prompt.md"  # kept out of the repository; prompt.example.md shows the shape
 SYSTEM = PROMPT.read_text() if PROMPT.exists() else ""
 URL = re.compile(r"https?://[^\s\"'<>\\)\]]+")
@@ -56,6 +57,7 @@ SOURCES = {
 TOOLS = [
     {"type": "web_search_20260318", "name": "web_search", "max_uses": 8},
     {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 8},
+    {"type": "code_execution_20260120", "name": "code_execution"},  # a closed computer at Anthropic, with no network: where it tries its own code
     tool("say_now", "Set the one line on the page that says what you are doing at this moment. Call it when you start on something and when that changes.", {"text": TEXT(160, "One sentence, present tense."), "parts": PARTS}, ["text"]),
     tool(
         "write_journal",
@@ -178,7 +180,7 @@ def pages_in(content):
     """Every page that came back from the web in these blocks. What the mind typed does not count."""
     found = set()
     for b in content:
-        if b.type.endswith("tool_result"):
+        if b.type.endswith("tool_result") and not b.type.startswith(SANDBOX):  # what its own code printed is not a page
             found.update(page(u.rstrip(".,;")) for u in URL.findall(json.dumps(b.to_dict(), default=str)))
     return found
 
@@ -249,6 +251,8 @@ class Round:
         elif block.name == "web_fetch" and given.get("url"):
             host, path = page(str(given["url"]))
             self.doing("Reading", host + path)
+        elif block.name in SANDBOX:
+            self.doing("Trying its code", "In a closed sandbox, with no motor attached.")
         else:
             self.doing("Sorting through what it found")
 
@@ -559,12 +563,17 @@ def sit(mode="work", log=print):
     return spent
 
 
-def gap(spent):
-    """How long to wait after a working sitting so the day's limit lasts the whole day."""
+def gap(spent, worked=0.0, at=None):
+    """How long to wait after a working sitting, so that what is left of today's limit lasts until midnight UTC.
+    worked is what working sittings have cost so far today."""
     fixed = os.environ.get("INSTAR_EVERY_MIN")
     if fixed:
         return int(fixed) * 60
-    return min(GAP[1], max(GAP[0], spent / (DAILY_USD * (1 - ANSWERS)) * 86400))
+    left = DAILY_USD * (1 - ANSWERS) - worked
+    if left <= 0:
+        return GAP[1]
+    until = 86400 - (time.time() if at is None else at) % 86400
+    return min(GAP[1], max(GAP[0], spent / left * until))
 
 
 def waiting(at):
@@ -604,7 +613,8 @@ def main():
             got = None
             print(now(), mode, "failed:", type(e).__name__, str(e)[:300], flush=True)
         if mode == "work":
-            work_at = time.time() + (gap(got) if got else 300)
+            worked = store.load("spend", {}).get(now()[:10], {}).get("work", 0.0)
+            work_at = time.time() + (gap(got, worked) if got else 300)
             waiting(work_at)
         answered = time.time()
 
