@@ -1,7 +1,8 @@
 """Everything the page shows, put together from the wallet and what the mind has written."""
+from copy import deepcopy
 from datetime import datetime, timezone
 
-from . import ideas, store, wallet
+from . import body, ideas, store, wallet
 
 UNBORN = {
     "stage": {"n": 0, "title": "Mind only", "since": None},
@@ -17,17 +18,50 @@ UNBORN = {
     "training": None,
     "wishlist": [],
     "journal": [],
+    "plan": [],
+    "asks": [],
 }
+TESTS = [("stand", "Stand"), ("walk", "Walk"), ("climb stairs", "Climb stairs"), ("carry something", "Carry something")]
+
+
+def _training(rec):
+    asked = {a.get("test"): a for a in rec["asks"] if a.get("kind") == "training"}
+    skills = []
+    for test, name in TESTS:
+        a = asked.get(test)
+        skills.append({"name": name, "state": a["state"] if a else "next", "result": (a.get("result") or "Asked for, not run yet") if a else None})
+    out = {"note": "Nothing has been trained yet. A whole body has to be chosen first, then it is tested standing, then walking.", "skills": skills, "loads": [], "loads_note": ""}
+    lo = rec.get("loads")
+    if lo:
+        out["loads"] = [dict(r, parts=body.parts_of(r["joint"])) for r in lo["rows"]]
+        frame = "an assumed" if lo["assumed"] else "the chosen"
+        out["loads_note"] = f"Still poses, worked out for a body of {lo['mass_kg']} kg with {frame} frame of {lo['frame_kg']:g} kg. Moving asks for more than this."
+    return out
 
 
 def compose(live):
-    mind = store.load("mind", None)
-    s = dict(UNBORN, **(mind or {}))
+    rec = store.load("mind", None)
+    s = deepcopy(UNBORN)
+    rate = store.load("rate", None)
+    if rec:
+        s["now"] = rec["now"]
+        s["stage"]["since"] = rec["born"]
+        s["journal"] = rec["journal"][:80]
+        s["plan"] = rec["plan"]
+        s["asks"] = rec["asks"][:12]
+        if rec["height_m"]:
+            versions = rec["versions"]
+            s["body"] = dict(body.build(rec["height_m"], rec["picks"], rec["other"]), version=versions[0]["v"] if versions else "0", note=versions[0]["why"] if versions else "", versions=versions)
+            s["training"] = _training(rec)
+        s["wishlist"] = body.priced(rec, rate and rate["usd"], datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+        s["next_at"] = rec.get("next_at")
+        s["doing"] = rec.get("doing") if rec.get("thinking") else None
+        s["feed"] = rec.get("feed", [])[:14]
     s["name"] = "Instar"
-    s["preview"] = False
-    s["mind"] = "on" if mind else "off"
+    s["mind"] = "off" if not rec else "thinking" if rec.get("thinking") else "resting" if rec.get("resting") else "on"
     s["wallet"] = wallet.view(live.address, live.rows, live.sol, live.earned, s["wishlist"])
     s["wallet"]["read_at"] = live.at
+    s["wallet"]["rate"] = rate
     for w in s["wishlist"]:
         if w.get("status") == "saving":
             w["have_sol"] = s["wallet"]["next"]["have_sol"]

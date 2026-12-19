@@ -45,6 +45,16 @@ class Live:
 LIVE = Live(config.WALLET)
 
 
+_made = [0.0, b""]
+
+
+def composed():
+    """The page's state as bytes, put together at most once every two seconds however many are watching."""
+    if time.time() - _made[0] > 2:
+        _made[:] = [time.time(), json.dumps(state.compose(LIVE)).encode()]
+    return _made[1]
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "instar"
 
@@ -73,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path in ("/api/state", "/api/state.json"):
-            return self._json(200, state.compose(LIVE))
+            return self._send(200, composed(), "application/json")
         if path.startswith("/api/"):
             return self._json(404, {"ok": False})
         # the built site, for running everything on one machine
