@@ -101,10 +101,17 @@ def build(height, picks, other):
 def priced(record, sol_usd, today):
     """The list of things to buy, with anything already asked for marked."""
     wish = wishlist(record["picks"], record["other"], sol_usd, today)
-    asked = {a.get("part") for a in record["asks"] if a.get("kind") == "purchase" and a["state"] == "asked"}
+    shown = {"asked": "asked", "funded": "asked", "ordered": "ordered", "arrived": "owned"}
+    asks = {a.get("part"): a for a in reversed(record["asks"]) if a.get("kind") == "purchase" and a["state"] in shown}
     for w in wish:
-        if w["part"] in asked:
-            w["status"] = "asked"
+        a = asks.get(w["part"])
+        if not a:
+            continue
+        w["status"] = shown[a["state"]]
+        if a.get("price_usd") and a.get("source_url"):  # where it is really being bought, and for how much
+            w["price_usd"] = a["price_usd"]
+            w["price_sol"] = round(a["price_usd"] / sol_usd, 3) if sol_usd else None
+            w["sources"] = [{"title": a["source_url"].split("/")[2], "url": a["source_url"], "checked": today}]
     return wish
 
 

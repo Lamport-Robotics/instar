@@ -224,7 +224,7 @@ const views = {
         </div>
         <div class="cell" style="--d:.08s">
           <span class="label">What it has asked Lamport for</span>
-          ${(s.asks || []).length ? `<ul class="skills">${s.asks.map((a) => `<li><div><b>${esc(a.what)}</b><span>${esc(a.result || a.why)}</span></div><em class="chip q">${a.state === 'asked' ? 'Waiting' : esc(a.state)}</em></li>`).join('')}</ul>` : none('Nothing yet. It asks for a simulation when a whole body is chosen, and for a part when it can pay for it.')}
+          ${(s.asks || []).length ? `<ul class="skills">${s.asks.map((a) => `<li><div><b>${esc(a.what)}</b><span>${esc(a.result || a.why)}</span></div><em class="chip ${a.state === 'asked' ? 'q' : ''}">${{ asked: 'Waiting', funded: 'Paid for', ordered: 'Ordered', arrived: 'Arrived' }[a.state] || esc(a.state)}</em></li>`).join('')}</ul>` : none('Nothing yet. It asks for a simulation when a whole body is chosen, and for a part when it can pay for it.')}
         </div>
         <div class="cell" style="--d:.16s">
           <span class="label">Load on each joint, standing still</span>
