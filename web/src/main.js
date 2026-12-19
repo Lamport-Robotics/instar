@@ -55,8 +55,16 @@ function sources(list) {
 }
 
 // what backs a purchase: where it was bought, the card payment, and the transfer on the chain
+function shop(a) {
+  // an ask the mind made itself carries one page and one price, not a list of links
+  if ((a.links || []).length || !a.source_url) return a.links || [];
+  let host = '';
+  try { host = new URL(a.source_url).hostname.replace(/^www\./, ''); } catch { return []; }
+  return [{ title: a.price_usd ? `${host}, $${Number(a.price_usd).toFixed(2)}` : host, url: a.source_url }];
+}
+
 function proof(a) {
-  const rows = (a.links || []).map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a></li>`);
+  const rows = shop(a).map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a></li>`);
   if (a.tx) rows.push(`<li><a href="https://solscan.io/tx/${esc(a.tx)}" target="_blank" rel="noopener">Wallet to card, on chain</a></li>`);
   if (a.kast) rows.push(`<li><span>KAST transaction ${esc(a.kast)}</span></li>`);
   return rows.length ? `<ul class="src">${rows.join('')}</ul>` : '';
