@@ -36,6 +36,19 @@ class Read(unittest.TestCase):
         row = self.line(tx([ME, PUMP], [0, 0], [500_000_000, 0], [(ME, TOKEN, (1000, 0))]), mint=TOKEN)
         self.assertEqual(row["what"], "Sold tokens")
 
+    def test_opening_the_token(self):
+        t = tx([ME, TOKEN, PUMP], [2_000_000_000, 0, 0], [1_121_000_000, 0, 0], [(ME, TOKEN, (0, 30_000_000))])
+        t["transaction"]["message"]["accountKeys"][1]["signer"] = True
+        self.assertEqual(self.line(t, mint=TOKEN)["what"], wallet.OPENED)
+
+    def test_buying_its_token_later_is_a_plain_buy(self):
+        t = tx([ME, TOKEN, PUMP], [2_000_000_000, 0, 0], [1_500_000_000, 0, 0], [(ME, TOKEN, (0, 1000))])
+        self.assertEqual(self.line(t, mint=TOKEN)["what"], "Bought its own token")
+
+    def test_locking_its_tokens(self):
+        t = tx([ME, wallet.STREAMFLOW], [1_000_000_000, 0], [785_000_000, 0], [(ME, TOKEN, (30_000_000, 0))])
+        self.assertEqual(self.line(t, mint=TOKEN)["what"], wallet.LOCKED)
+
     def test_buyback(self):
         row = self.line(tx([ME, PUMP], [1_000_000_000, 0], [987_000_000, 0], [(ME, LAMPORT, (0, 5000))]), lamport_mint=LAMPORT)
         self.assertEqual((row["dir"], row["sol"], row["what"]), ("out", 0.013, wallet.BUYBACK))

@@ -20,6 +20,9 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
 DUST = 0.00005  # a bare network fee, not worth a line
 REWARD = "Creator rewards"
 BUYBACK = "$LAMPORT buyback"
+OPENED = "Opened its token on pump.fun"
+LOCKED = "Locked its own tokens"
+STREAMFLOW = "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m"  # token locks
 GIVE_UP = 6  # rounds one unreadable transaction may hold the ledger up
 
 
@@ -96,6 +99,7 @@ def read(tx, signature, address, mint="", lamport_mint="", payees=None):
     if not tx or meta.get("err"):
         return None
     keys = [k["pubkey"] if isinstance(k, dict) else k for k in tx["transaction"]["message"]["accountKeys"]]
+    signers = {k["pubkey"] for k in tx["transaction"]["message"]["accountKeys"] if isinstance(k, dict) and k.get("signer")}
     if address not in keys:
         return None
     i = keys.index(address)
@@ -114,7 +118,9 @@ def read(tx, signature, address, mint="", lamport_mint="", payees=None):
     elif lamport_mint and tokens.get(lamport_mint, 0) > 0:
         what = BUYBACK
     elif mint and tokens.get(mint, 0) > 0:
-        what = "Bought its own token"
+        what = OPENED if mint in signers else "Bought its own token"  # a mint signs only the transaction that makes it
+    elif mint and tokens.get(mint, 0) < 0 and STREAMFLOW in keys:
+        what = LOCKED
     else:
         for name, to in (payees or {}).items():
             if to in keys and meta["postBalances"][keys.index(to)] > meta["preBalances"][keys.index(to)]:
