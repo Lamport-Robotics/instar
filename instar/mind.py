@@ -17,7 +17,8 @@ MODEL = os.environ.get("INSTAR_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("INSTAR_EFFORT", "high")
 DAILY_USD = float(os.environ.get("INSTAR_DAILY_USD", "5"))  # all thinking in one UTC day
 SITTING_USD = {"work": float(os.environ.get("INSTAR_SITTING_USD", "1.2")), "answer": 0.3}
-ANSWERS = 0.4  # the share of a day's limit that answering people may use
+ANSWERS = 0.25  # the share of a day's limit that answering people may use
+GAP = (180, int(os.environ.get("INSTAR_MAX_GAP_MIN", "20")) * 60)  # shortest and longest pause between working sittings, seconds
 ANSWER_GAP = 120  # seconds between two sittings spent on messages
 TURNS = 30
 # list prices in dollars per million tokens (in, out, cached read) and per web search, used to
@@ -489,7 +490,7 @@ def gap(spent):
     fixed = os.environ.get("INSTAR_EVERY_MIN")
     if fixed:
         return int(fixed) * 60
-    return min(3 * 3600, max(120, spent / (DAILY_USD * (1 - ANSWERS)) * 86400))
+    return min(GAP[1], max(GAP[0], spent / (DAILY_USD * (1 - ANSWERS)) * 86400))
 
 
 def waiting(at):
@@ -511,6 +512,8 @@ def main():
     planned = (store.load("mind", None) or {}).get("next_at")
     if planned:  # a restart does not make it think early
         work_at = datetime.strptime(planned, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+        if work_at - time.time() > GAP[1]:  # planned under an older, slower setting
+            work_at = 0.0
     while True:
         unread = any(i["status"] == "new" for i in store.load("ideas", []))
         if time.time() >= work_at:
@@ -527,7 +530,7 @@ def main():
             got = None
             print(now(), mode, "failed:", type(e).__name__, str(e)[:300], flush=True)
         if mode == "work":
-            work_at = time.time() + (gap(got) if got else 900)
+            work_at = time.time() + (gap(got) if got else 300)
             waiting(work_at)
         answered = time.time()
 
