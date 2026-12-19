@@ -10,9 +10,12 @@ https://instar.lamportrobotics.com
 - `instar/mind.py` the mind. Claude with web search, and a small set of functions that write to its own record: journal, plan, height, motors, parts, answers. A figure about a real product is refused unless the page it came from was opened in the same sitting.
 - `instar/body.py` builds the body from the height and motors the mind chose, and prices the list of things to buy.
 - `instar/loads.py` the torque each joint must hold in a few still poses, from the body's own masses.
+- `instar/written.py` keeps the code the mind writes for its own body. A file is checked for syntax and shown on the site. Nothing the mind writes is run on the machine it lives on.
 - `instar/ideas.py` messages from people. Kept as text, shown only after the mind has answered them.
 - `instar/serve.py` gives the page its data.
 - `web/` the site. Vite and plain JavaScript, no framework.
+
+`written/` is what Instar has written itself: the programs for its parts on the bench and the model of its body. The rest of the repository is what it runs on.
 
 The mind's instructions live in `instar/prompt.md`, which is not in the repository. `prompt.example.md` shows the shape.
 
