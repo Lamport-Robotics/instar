@@ -66,6 +66,12 @@ def balance(address):
     return rpc("getBalance", [address, {"commitment": "confirmed"}])["value"] / LAMPORTS
 
 
+def usdc(address):
+    """The dollars in the wallet, held as USDC."""
+    found = rpc("getTokenAccountsByOwner", [address, {"mint": USDC}, {"encoding": "jsonParsed", "commitment": "confirmed"}])["value"]
+    return sum(float(a["account"]["data"]["parsed"]["info"]["tokenAmount"]["uiAmountString"]) for a in found)
+
+
 def earned(address, mint):
     """Every creator reward the token has paid this wallet, as pump.fun counts it."""
     if not mint:
@@ -115,7 +121,7 @@ def read(tx, signature, address, mint="", lamport_mint="", payees=None):
         return None
     what = "Other"
     if delta < 0 and tokens.get(USDC, 0) > 0:
-        what = "Swapped SOL for USDC"
+        what = f"Swapped SOL for {tokens[USDC]:,.0f} USDC"
     elif delta > 0:
         if any(v < 0 for v in tokens.values()):
             what = "Sold tokens"
@@ -171,28 +177,32 @@ def sync(address, limit=200, pause=0.3):
     return book["rows"]
 
 
-def view(address, rows, sol, earned_sol, wishlist, today=None):
-    """The wallet as the page shows it."""
+def view(address, rows, sol, usdc, rate, earned_sol, wishlist, today=None):
+    """The wallet as the page shows it. It holds SOL and USDC; rate is what one SOL costs in dollars.
+    What is Instar's is counted in dollars: the USDC, and the SOL that is not waiting for the buyback."""
     arrived = sum(r["sol"] for r in rows if r["what"] == REWARD)
     bought = sum(r["sol"] for r in rows if r["what"] == BUYBACK)
     owed = max(0.0, arrived * config.SPLIT["buyback"] / 100 - bought)
     mine = max(0.0, (sol or 0.0) - owed)
+    usd = max(0.0, (usdc or 0.0) + ((sol or 0.0) - owed) * rate) if rate else None
     today = today or datetime.now(timezone.utc).date()
     days = []
     for back in range(6, -1, -1):
         day = (today - timedelta(days=back)).isoformat()
         days.append({"day": day, "rewards_sol": round(sum(r["sol"] for r in rows if r["what"] == REWARD and r["at"][:10] == day), 6)})
-    saving = next((w for w in wishlist if w.get("status") == "saving"), None)
+    saving = next((w for w in wishlist if w.get("status") == "saving" and w.get("price_usd")), None)
     return {
         "address": address or None,
         "token": config.MINT or None,
         "sol": None if sol is None else round(sol, 6),
+        "usdc": None if usdc is None else round(usdc, 2),
         "body_sol": round(mine, 6),
+        "body_usd": None if usd is None else round(usd, 2),
         "buyback_owed_sol": round(owed, 6),
         "rewards_sol": round(max(arrived, earned_sol or 0.0), 6),  # pump.fun's count can run behind what has already arrived
         "split": config.SPLIT,
         "payees": [{"name": k, "address": v} for k, v in config.payees().items()],
-        "next": saving and {"part": saving["part"], "price_sol": saving["price_sol"], "have_sol": round(min(mine, saving["price_sol"]), 6)},
+        "next": saving and {"part": saving["part"], "price_usd": saving["price_usd"], "have_usd": round(min(usd or 0.0, saving["price_usd"]), 2), "price_sol": saving["price_sol"]},
         "days": days,
         "ledger": rows[:200],
     }
@@ -202,6 +212,6 @@ if __name__ == "__main__":
     import sys
 
     who = sys.argv[1] if len(sys.argv) > 1 else config.WALLET
-    print("balance", balance(who), "SOL")
+    print("balance", balance(who), "SOL and", usdc(who), "USDC")
     print("earned ", earned(who, config.MINT))
     print("ledger ", len(sync(who)), "rows")

@@ -18,6 +18,8 @@ class Live:
     def __init__(self, address):
         self.address = address
         self.sol = None
+        self.usdc = None
+        self.rate = None
         self.earned = None
         self.rows = store.load("ledger", {}).get("rows", []) if address else []
         self.at = None
@@ -28,7 +30,11 @@ class Live:
         if fees:  # first, so a slow chain read never hides the rewards
             got = wallet.earned(self.address, config.MINT)
             self.earned = self.earned if got is None else got
+            usd = wallet.sol_usd()
+            if usd:  # the mind reads it too, but only while it is at work
+                self.rate = {"usd": usd, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": wallet.RATE}
         self.sol = wallet.balance(self.address)
+        self.usdc = wallet.usdc(self.address)
         self.at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.rows = wallet.sync(self.address)
 

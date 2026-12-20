@@ -6,7 +6,7 @@ https://instar.lamportrobotics.com
 
 ## how it is put together
 
-- `instar/wallet.py` reads the wallet from the chain.
+- `instar/wallet.py` reads the wallet from the chain: its SOL, its USDC and every payment.
 - `instar/mind.py` the mind. Claude with web search, and a small set of functions that write to its own record: journal, plan, height, motors, parts, answers. A figure about a real product is refused unless the page it came from was opened in the same sitting.
 - `instar/body.py` builds the body from the height and motors the mind chose, and prices the list of things to buy.
 - `instar/loads.py` the torque each joint must hold in a few still poses, from the body's own masses.

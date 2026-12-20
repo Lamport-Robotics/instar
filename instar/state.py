@@ -42,7 +42,7 @@ def _training(rec):
 def compose(live):
     rec = store.load("mind", None)
     s = deepcopy(UNBORN)
-    rate = store.load("rate", None)
+    rate = max((r for r in (store.load("rate", None), getattr(live, "rate", None)) if r), key=lambda r: r["at"], default=None)  # the newer reading
     if rec:
         s["now"] = rec["now"]
         s["stage"]["since"] = rec["born"]
@@ -60,12 +60,12 @@ def compose(live):
         s["feed"] = rec.get("feed", [])[:14]
     s["name"] = "Instar"
     s["mind"] = "off" if not rec else "thinking" if rec.get("thinking") else "resting" if rec.get("resting") else "on"
-    s["wallet"] = wallet.view(live.address, live.rows, live.sol, live.earned, s["wishlist"])
+    s["wallet"] = wallet.view(live.address, live.rows, live.sol, getattr(live, "usdc", None), rate and rate["usd"], live.earned, s["wishlist"])
     s["wallet"]["read_at"] = live.at
     s["wallet"]["rate"] = rate
     for w in s["wishlist"]:
-        if w.get("status") == "saving":
-            w["have_sol"] = s["wallet"]["next"]["have_sol"]
+        if w.get("status") == "saving" and s["wallet"]["next"]:
+            w["have_usd"] = s["wallet"]["next"]["have_usd"]
     s["code"] = [{k: f[k] for k in ("path", "lines", "n", "at", "first", "why")} for f in written.listing()]
     s["ideas"] = ideas.shown()
     s["at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

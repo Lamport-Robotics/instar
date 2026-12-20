@@ -89,7 +89,7 @@ class Written(unittest.TestCase):
         self.assertIn("Whole body: 7.80 kg", said)
 
     def test_the_brief_and_the_page_list_its_files(self):
-        snap = {"sol": 1.5, "sol_usd": 60.0, "body_sol": 1.5, "owed_sol": 0, "rewards_sol": 0, "token": "", "next": None}
+        snap = {"sol": 1.5, "usdc": 0.0, "sol_usd": 60.0, "body_sol": 1.5, "body_usd": 90.0, "owed_sol": 0, "rewards_sol": 0, "token": "", "next": None}
         self.assertIn("CODE YOU HAVE WRITTEN. read_code gives you a file whole.\n- none yet", mind.brief(self.r, snap, []))
         self.write()
         self.assertIn("- bench/knee_test.py: 4 lines, version 1", mind.brief(self.r, snap, []))
@@ -102,7 +102,7 @@ class Written(unittest.TestCase):
         told = mind.brief(self.r, snap, [])
         self.assertIn("- More damping.", told)
         self.assertNotIn("- Hold with damping.", told)
-        live = N(address="", rows=[], sol=0.0, earned=None, at=None)
+        live = N(address="", rows=[], sol=0.0, usdc=0.0, rate=None, earned=None, at=None)
         (shown,) = state.compose(live)["code"]
         self.assertEqual((shown["path"], shown["n"]), ("bench/knee_test.py", 1))
         self.assertNotIn("text", shown)

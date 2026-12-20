@@ -57,7 +57,7 @@ class Read(unittest.TestCase):
 
     def test_swapping_sol_for_dollars(self):
         t = tx([ME, PUMP], [9_000_000_000, 0], [3_600_000_000, 0], [(ME, wallet.USDC, (0, 322.78))])
-        self.assertEqual(self.line(t)["what"], "Swapped SOL for USDC")
+        self.assertEqual(self.line(t)["what"], "Swapped SOL for 323 USDC")
 
     def test_buyback(self):
         row = self.line(tx([ME, PUMP], [1_000_000_000, 0], [987_000_000, 0], [(ME, LAMPORT, (0, 5000))]), lamport_mint=LAMPORT)
@@ -84,19 +84,55 @@ class View(unittest.TestCase):
             {"at": "2026-12-20T10:00:00Z", "dir": "in", "sol": 1.0, "what": wallet.REWARD, "tx": "a"},
             {"at": "2026-12-20T11:00:00Z", "dir": "out", "sol": 0.05, "what": wallet.BUYBACK, "tx": "b"},
         ]
-        wish = [{"part": "First knee motor", "price_sol": 0.5, "status": "saving"}]
-        v = wallet.view(ME, rows, 0.95, None, wish, today=date(2026, 12, 20))
+        wish = [{"part": "First knee motor", "price_usd": 30.0, "price_sol": 0.5, "status": "saving"}]
+        v = wallet.view(ME, rows, 0.95, 0.0, 60.0, None, wish, today=date(2026, 12, 20))
         self.assertAlmostEqual(v["buyback_owed_sol"], 0.15)
         self.assertAlmostEqual(v["body_sol"], 0.80)
-        self.assertEqual(v["next"]["have_sol"], 0.5)  # never more than the part costs
+        self.assertAlmostEqual(v["body_usd"], 48.0)
+        self.assertEqual(v["next"]["have_usd"], 30.0)  # never more than the part costs
         self.assertEqual(v["rewards_sol"], 1.0)
         self.assertEqual(len(v["days"]), 7)
         self.assertEqual(v["days"][-1], {"day": "2026-12-20", "rewards_sol": 1.0})
         self.assertEqual(config.SPLIT, {"body": 80, "buyback": 20})
 
+    def test_dollars_it_holds_are_its_own(self):
+        rows = [{"at": "2026-12-20T10:00:00Z", "dir": "in", "sol": 10.0, "what": wallet.REWARD, "tx": "a"}]
+        wish = [{"part": "Legs", "price_usd": 2000.0, "price_sol": 20.0, "status": "saving"}]
+        v = wallet.view(ME, rows, 5.0, 400.0, 100.0, None, wish, today=date(2026, 12, 20))
+        self.assertEqual((v["sol"], v["usdc"]), (5.0, 400.0))
+        self.assertAlmostEqual(v["buyback_owed_sol"], 2.0)
+        self.assertAlmostEqual(v["body_usd"], 700.0)  # 400 USDC and 3 SOL at 100
+        self.assertEqual(v["next"]["have_usd"], 700.0)
+
+    def test_what_is_owed_comes_out_of_the_dollars_once_the_sol_is_swapped(self):
+        rows = [{"at": "2026-12-20T10:00:00Z", "dir": "in", "sol": 10.0, "what": wallet.REWARD, "tx": "a"}]
+        v = wallet.view(ME, rows, 0.5, 950.0, 100.0, None, [], today=date(2026, 12, 20))
+        self.assertEqual(v["body_sol"], 0.0)
+        self.assertAlmostEqual(v["body_usd"], 800.0)  # 950 USDC less the 1.5 SOL still owed
+
+    def test_without_a_price_for_sol_nothing_is_counted_in_dollars(self):
+        v = wallet.view(ME, [], 1.0, 50.0, None, None, [])
+        self.assertEqual((v["sol"], v["usdc"], v["body_usd"]), (1.0, 50.0, None))
+
     def test_an_empty_wallet(self):
-        v = wallet.view(ME, [], 0.0, None, [])
-        self.assertEqual((v["body_sol"], v["buyback_owed_sol"], v["next"]), (0.0, 0.0, None))
+        v = wallet.view(ME, [], 0.0, 0.0, 60.0, None, [])
+        self.assertEqual((v["body_sol"], v["body_usd"], v["buyback_owed_sol"], v["next"]), (0.0, 0.0, 0.0, None))
+
+
+class Dollars(unittest.TestCase):
+    def test_usdc_is_summed_over_its_accounts(self):
+        def account(amount):
+            return {"account": {"data": {"parsed": {"info": {"tokenAmount": {"uiAmountString": amount}}}}}}
+
+        real, asked = wallet.rpc, []
+        wallet.rpc = lambda method, params: asked.append((method, params)) or {"value": [account("1032.332622"), account("0.5")]}
+        try:
+            self.assertAlmostEqual(wallet.usdc(ME), 1032.832622)
+            wallet.rpc = lambda method, params: {"value": []}
+            self.assertEqual(wallet.usdc(ME), 0)
+        finally:
+            wallet.rpc = real
+        self.assertEqual((asked[0][0], asked[0][1][0], asked[0][1][1]), ("getTokenAccountsByOwner", ME, {"mint": wallet.USDC}))
 
 
 
