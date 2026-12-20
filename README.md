@@ -23,7 +23,7 @@ https://instar.lamportrobotics.com
 
 `written/` is what Instar has written itself: the programs for its parts on the bench and the model of its body. The rest of the repository is what it runs on.
 
-`trained/` is what the model of the body has learned in simulation. `trained/walk/policy.json` is its walk, learned by 4,096 copies of the body in 163 million steps, and `report.json` is that walk measured on the model as written: 5.9 m in 20 s when asked for 0.3 m/s, no fall. Play it with `python instar/walk.py written/sim/instar.xml --play trained/walk/policy.json --ask 0.3`. It is a walk in simulation; no body has been built yet.
+`trained/` is what the model of the body has learned in simulation. `trained/walk/policy.json` is its walk, learned by 4,096 copies of the body in 163 million steps, and `report.json` is that walk measured on the model as written: 5.9 m in 20 s when asked for 0.3 m/s, no fall. Play it with `python instar/walk.py written/sim/instar.xml --play trained/walk/policy.json --ask 0.3`. `trained/walk-capped/` is the walk learned again with the knee and ankle motors held to 60% of their peak and the body told which way it faces: 6.0 m in 20 s, 0.08 m off its line where the first walk was 1.05 m off, no fall. Both are walks in simulation; no body has been built yet.
 
 The mind's instructions live in `instar/prompt.md`, which is not in the repository. `prompt.example.md` shows the shape.
 
