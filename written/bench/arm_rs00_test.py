@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 6.
+"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 7.
 
 Same steps as the knee and hip tests: find the motor, read its state, check
 the bus voltage, enable with the CAN timeout armed, turn slowly +0.3 rad and
 back, hold three small torques against a lever on a scale, disable. All the
 framing, safety checks and the pretend motor are in robstride_bench.py
-(version 3 or later), which must sit in the same folder. This file holds
+(version 4 or later), which must sit in the same folder. This file holds
 only the RS00 numbers.
 
-VERSION 6 answers the second point of the review of version 4: before the
-limits are written, the motor is asked for its torque constant, parameter
-0x3047. If it answers within 10 % of the manual's 1.48 N m per A, the
-current fence written to the motor drops from 3 A to 1.5 A (about 2.2 N m).
-No reply, a refusal, 0 or any other value leaves 3 A and is logged.
+TORQUE CONSTANT CHECK: before the limits are written, while the motor is
+disabled, it is asked for parameter 0x3047. Within 10 % of the manual's
+1.48 N m per A: the current fence drops from 3 A to 1.5 A (about 2.2 N m).
+No reply, a refusal, 0, nan or inf: 3 A stays, logged, the test goes on.
+A real number outside 10 % (version 7, review of version 6): the test
+STOPS with the motor disabled, because something is off that I do not
+understand, and the reading is reported before anything else is tried.
+Any other reply to that read stops the test as any wrong reply does.
 
 NEEDS: see robstride_bench.py for Python, pyserial and the adapter.
 - Supply: Mean Well LRS-150-48, fixed 48 V, the same as the hip and knee.
@@ -25,14 +28,20 @@ NEEDS: see robstride_bench.py for Python, pyserial and the adapter.
 RUN
   python3 arm_rs00_test.py              dry run, pretend motor (default)
   python3 arm_rs00_test.py --fake-kt 1.48   dry run, constant agrees
-  python3 arm_rs00_test.py --fake-kt none   dry run, no reply to the read
+  python3 arm_rs00_test.py --fake-kt 1.33   dry run, far: stops
+  python3 arm_rs00_test.py --fake-kt none   dry run, no reply (also refuse, wrong)
   python3 arm_rs00_test.py --real --port /dev/ttyUSB0 --lever 0.20
   Log: arm_rs00_YYYYmmdd_HHMMSS.log. Send it back whole.
 
-SOURCE: RobStride RS00 user manual (ROBSTRIDE_00_User_Manual.pdf, as served
-from RobStride's shop CDN). Frame ranges: position +-12.57 rad, speed
-+-33 rad/s, torque +-14 N m, Kp 0..500, Kd 0..5. Current command +-16 A.
-Torque constant 1.48 N m per A rms.
+SOURCE: RobStride RS00 user manual, ROBSTRIDE_00_User_Manual.pdf from
+RobStride's shop CDN, 74 pages. PAGE NUMBERS BELOW ARE PDF PAGE NUMBERS IN
+THAT FILE; the number printed on the page is one lower. The GitHub copy
+(RobStride/Product_Information, "RS00User Manual260713.pdf", 79 pages) is
+NOT the same file, though both say version 1.0 of 25 Nov 2025: its wording
+differs on pages 5-12 and 40-51. Every item cited here is on the same PDF
+page in both: 1.48 on p9, 0x2019 p21, 0x302d/0x302e p24, 0x3047 p25,
+0x7018 p46. Frame ranges: position +-12.57 rad, speed +-33 rad/s, torque
++-14 N m, Kp 0..500, Kd 0..5. Current command +-16 A.
 
 CURRENT FIGURES IN THE MANUAL. They are four different lines:
 - page 21, 0x2019 limit_cur: writable, 0 to 23 A, default 23. The current
@@ -40,19 +49,18 @@ CURRENT FIGURES IN THE MANUAL. They are four different lines:
 - page 24, 0x302d rated_i: read only, 8 A, rated current.
 - page 24, 0x302e limit_i: read only, 27 A, the motor's own maximum.
 - page 46, 0x7018 limit_cur: run parameter, 0 to 16 A.
-Version 4 called 27 A "the current limit"; that was the wrong line.
 This test writes only 0x7018, with its own fence (3 A or 1.5 A, below).
 
-OPEN: the manual's limit_torque (page 20, 0x2007) is 0 to 17 N m, above the
-14 N m frame scale. Not used here: the test never asks for more than 1.5 N m.
+OPEN: the manual's limit_torque (0x2007, host computer table) is 0 to
+17 N m, above the 14 N m frame scale. Not used: the test never asks for
+more than 1.5 N m.
 OPEN: the manual does not say whether 1.48 N m/A is at the motor or at the
 output shaft. Taken here as at the output, because 14 N m / 1.48 is about
-9.5 A, inside the 16 A range. 0x3047 is on page 25 (Kt_Nm/Amp, read only,
-float, default column 0). The manual shows the single parameter read
-(communication type 17) only with 0x701E, not with a 0x30xx index, so the
-read may not be answered; that is why it is soft. A value near 0.148 would
-suggest the constant is before the 10:1 gear: the fence then stays 3 A and
-the reading must be reported before any further test.
+9.5 A, inside the 16 A range. 0x3047 (Kt_Nm/Amp, read only, float). The
+manual shows the single parameter read (type 17) only with 0x701E, not
+with a 0x30xx index, so the read may not be answered; that is why no reply
+is soft. A value near 0.148 would suggest the constant is before the 10:1
+gear: the test stops and the reading must be reported.
 OPEN: the feedback temperature scaling is taken as the RS03's
 (value / 10 = deg C). It moves nothing; a wrong reading would show at once.
 """
@@ -73,12 +81,12 @@ RS00 = Spec(
     hold_kd=1.0,         # slipped lever at 1 N m settles near 1 rad/s.
     # Second fence, behind the 1.5 N m torque limit, which is the first.
     # 3 A allows about 4.4 N m at 1.48 N m/A. Used when the motor's own
-    # constant is unknown or disagrees.
+    # constant is unknown.
     current_limit=3.0,
     # Torque constant check (page 25). 1.5 A is about 2.2 N m at 1.48: it
     # passes the 1.5 N m limit (about 1.0 A) and sits much closer to it.
     kt_param=0x3047,
-    kt_expected=1.48,    # N m per A rms, manual.
+    kt_expected=1.48,    # N m per A rms, manual page 9.
     kt_tol=0.10,         # 10 %: a wrong reading or a 10:1 gear is far outside.
     current_limit_kt_ok=1.5,
     hold_torques=(0.25, 0.5, 1.0),
