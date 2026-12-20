@@ -1,5 +1,4 @@
-"""Instar's wallet, read from the chain. Read only: there is no key in this
-project, and nothing here can sign or send."""
+"""Instar's wallet, read from the chain. Nothing in this file signs or sends: paying is pay.py."""
 import json
 import time
 import urllib.error

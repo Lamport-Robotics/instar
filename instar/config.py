@@ -45,6 +45,38 @@ MAIL_DAILY = int(os.environ.get("INSTAR_MAIL_DAILY") or 8)  # letters it may wri
 MAIL_HOLD = os.environ.get("INSTAR_MAIL_HOLD", "").strip() == "1"  # 1: a letter waits until a person releases it
 
 
+def _list(name):
+    return [x.strip() for x in os.environ.get(name, "").split(",") if x.strip()]
+
+
+# Paying for its own parts. The wallet's key and the card are files on the machine that runs it, never in the repository.
+KEYPAIR = os.environ.get("INSTAR_KEYPAIR", "").strip()  # path of the wallet's key file, as the Solana CLI writes it
+CARD = os.environ.get("INSTAR_CARD", "").strip()  # the name in INSTAR_PAYEES that is topped up to pay a shop
+PAY_IN = (os.environ.get("INSTAR_PAY_IN") or "usdc").strip().lower()  # what the card is topped up with: usdc or sol
+PAY_SPREAD = float(os.environ.get("INSTAR_PAY_SPREAD") or 0.02)  # sent on top when paying in SOL, for what the card takes to turn it into dollars
+USDC_MINT = _address("INSTAR_USDC_MINT") or "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+BUYER = os.environ.get("INSTAR_BUYER_FILE", "").strip()  # path of a file with where parcels go and the card: buyer.example.json shows the shape
+SHOPS = [h.lower().removeprefix("www.") for h in _list("INSTAR_SHOPS")]  # shops it may buy from, besides those its parts were already ordered from
+CHECKOUTS = [h.lower() for h in _list("INSTAR_CHECKOUT_HOSTS")]  # other sites a shop may send it to while it checks out
+CARD_HOSTS = [h.lower() for h in _list("INSTAR_CARD_HOSTS")] or ["checkout.pci.shopifyinc.com", "checkout.shopifycs.com", "js.stripe.com"]  # whose frames may take the card
+CARD_MARGIN = float(os.environ.get("INSTAR_CARD_MARGIN") or 0.02)  # sent to the card on top of an order's total
+BROWSER = os.environ.get("INSTAR_BROWSER", "").strip()  # path of a Chromium to use instead of the one Playwright installs
+BUY_MAX_USD = float(os.environ.get("INSTAR_BUY_MAX_USD") or 700)  # the most one order may cost, shipping and tax included
+BUY_DAILY_USD = float(os.environ.get("INSTAR_BUY_DAILY_USD") or 1500)  # the most it may pay in one UTC day
+BUY_OVER = float(os.environ.get("INSTAR_BUY_OVER") or 0.25)  # how far shipping and tax may lift an order above the price of its goods
+CARD_WAIT = int(os.environ.get("INSTAR_CARD_WAIT") or 90)  # seconds between topping the card up and paying with it
+# Its own account on X. The app's id and secret are only ever in .env on the machine that runs it.
+X_CLIENT = os.environ.get("INSTAR_X_CLIENT_ID", "").strip()
+X_SECRET = os.environ.get("INSTAR_X_CLIENT_SECRET", "").strip()  # empty for an app registered as a public client
+X_PORT = int(os.environ.get("INSTAR_X_PORT") or 8723)  # where the one-time sign-in comes back to: http://127.0.0.1:<port>/callback
+X_DAILY = int(os.environ.get("INSTAR_X_DAILY") or 8)  # posts in one UTC day
+X_GAP_MIN = int(os.environ.get("INSTAR_X_GAP_MIN") or 20)  # minutes between two posts that are not one thread
+X_HOLD = os.environ.get("INSTAR_X_HOLD", "").strip() == "1"  # 1: a post waits until a person releases it
+X_MENTIONS = [h.lower().lstrip("@") for h in _list("INSTAR_X_MENTIONS")]  # accounts it may name with an @
+X_CASHTAGS = [t.upper().lstrip("$") for t in _list("INSTAR_X_CASHTAGS")]  # tickers it may write with a $
+X_LINKS = _list("INSTAR_X_LINKS")  # addresses a link in a post may start with, besides the pages in its own record
+
+
 def payees():
     """Who may be paid, as name=address pairs: INSTAR_PAYEES="Parts=Abc...,Shipping=Def..." """
     out = {}
