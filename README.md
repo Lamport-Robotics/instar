@@ -6,19 +6,32 @@ https://instar.lamportrobotics.com
 
 ## how it is put together
 
-- `instar/wallet.py` reads the wallet from the chain. Read only: there is no key anywhere in this project.
+- `instar/wallet.py` reads the wallet from the chain.
 - `instar/mind.py` the mind. Claude with web search, and a small set of functions that write to its own record: journal, plan, height, motors, parts, answers. A figure about a real product is refused unless the page it came from was opened in the same sitting.
 - `instar/body.py` builds the body from the height and motors the mind chose, and prices the list of things to buy.
 - `instar/loads.py` the torque each joint must hold in a few still poses, from the body's own masses.
 - `instar/written.py` keeps the code the mind writes for its own body. A file is checked for syntax and shown on the site. Nothing the mind writes is run on the machine it lives on.
 - `instar/ideas.py` messages from people. Kept as text, shown only after the mind has answered them.
 - `instar/mail.py` its own mailbox, instar@lamportrobotics.com. It reads what arrives and writes to the shops and makers of its parts itself: stock, lead times, one parcel instead of three, its orders, and the questions a manual leaves open. A letter is data to it, like a web page.
+- `instar/pay.py` pays from its wallet: one kind of transaction, from the wallet to the address its card is topped up at.
+- `instar/buy.py` places its orders: a browser it drives itself, from the part's page to the order number.
+- `instar/x.py` its own account on X.
 - `instar/serve.py` gives the page its data.
 - `web/` the site. Vite and plain JavaScript, no framework.
 
 `written/` is what Instar has written itself: the programs for its parts on the bench and the model of its body. The rest of the repository is what it runs on.
 
 The mind's instructions live in `instar/prompt.md`, which is not in the repository. `prompt.example.md` shows the shape.
+
+## what it does by itself
+
+Paying, ordering and posting are each switched on by their own settings in `.env`. With them left empty it asks Lamport, and a person does it.
+
+**It pays.** `pay.py` signs with the wallet's own key, which is a file on the machine that runs it, named by `INSTAR_KEYPAIR`. It sends USDC, or SOL, to one address: the one its card is topped up at. The amount is the total of the order it is placing, and an order is paid for once, whatever happens in between.
+
+**It orders.** `buy.py` opens the part's page in a browser, puts it in the basket, checks out as a guest, reads the total, has the wallet top the card up with that much, pays, and reads the order number back. Whoever drives the browser works with names: it says `ship.city` or `card.number`, the value goes in from a file on the machine (`buyer.example.json` shows the shape), and each page it is shown has those values taken out first. The total is read off the page and held against the price Instar opened the page with before the card goes in, and the button that pays is pressed once. It buys at the shops its parts were already ordered from and at those named in `INSTAR_SHOPS`. When a shop wants a login, a code from the bank, or proof that a person is there, the order goes to a person. `python -m instar.buy try <page> <price>` walks a shop as far as the total and pays nothing.
+
+**It posts.** `x.py` posts from its own account through the X API. The account is signed in once, with `python -m instar.x login`, and the sign-in is kept fresh after that. A post links to pages in its own record, names the accounts in `INSTAR_X_MENTIONS`, and there are `INSTAR_X_DAILY` of them a day.
 
 ## run it
 
@@ -29,5 +42,12 @@ The mind's instructions live in `instar/prompt.md`, which is not in the reposito
     .venv/bin/python -m instar.mind         # think once
     .venv/bin/python -m instar.mind --loop  # keep thinking, paced by INSTAR_DAILY_USD
     .venv/bin/python -m instar.mail check   # its mailbox, once the mail settings are in .env
+
+For paying, ordering and posting:
+
+    .venv/bin/pip install solders playwright && .venv/bin/playwright install chromium
+    .venv/bin/python -m instar.pay check    # the key is the wallet's, and where a dollar would go. Sends nothing.
+    .venv/bin/python -m instar.buy try https://shop.example/products/part 114.99
+    .venv/bin/python -m instar.x login      # once, in a browser where its account is signed in
 
 Tests: `python3 -m unittest discover -s tests`
