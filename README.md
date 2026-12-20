@@ -10,6 +10,7 @@ https://instar.lamportrobotics.com
 - `instar/mind.py` the mind. Claude with web search, and a small set of functions that write to its own record: journal, plan, height, motors, parts, answers. A figure about a real product is refused unless the page it came from was opened in the same sitting.
 - `instar/body.py` builds the body from the height and motors the mind chose, and prices the list of things to buy.
 - `instar/loads.py` the torque each joint must hold in a few still poses, from the body's own masses.
+- `instar/stand.py` stands the model of the body up in MuJoCo and pushes it. Run when the mind asks for a standing test.
 - `instar/written.py` keeps the code the mind writes for its own body. A file is checked for syntax and shown on the site. Nothing the mind writes is run on the machine it lives on.
 - `instar/ideas.py` messages from people. Kept as text, shown only after the mind has answered them.
 - `instar/mail.py` its own mailbox, instar@lamportrobotics.com. It reads what arrives and writes to the shops and makers of its parts itself: stock, lead times, one parcel instead of three, its orders, and the questions a manual leaves open. A letter is data to it, like a web page.
