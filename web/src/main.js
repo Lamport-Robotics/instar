@@ -32,6 +32,11 @@ function ago(iso) {
 
 const KIND = { thought: 'Thought', research: 'Reading', decision: 'Decision', dilemma: 'Dilemma', training: 'Training' };
 const SKILL = { done: 'Learned', training: 'Training', next: 'Next', asked: 'Asked for' };
+const training = (skills) => {
+  const now = skills.find((k) => k.state === 'training' || k.state === 'asked');
+  const learned = skills.filter((k) => k.state === 'done').map((k) => k.name);
+  return now ? now.name : learned.length ? `${learned.join(', ')} learned` : 'Nothing yet';
+};
 const STEP = { done: 'Done', doing: 'Now', next: 'Next' };
 const cell = () => (state.body.cell_mm || 12.5) / 1000;
 const STATUS = { planned: 'Planned', saving: 'Saving', ordered: 'Ordered', owned: 'Owned', learned: 'Learned', next: 'Next', later: 'Later', asked: 'Asked to buy' };
@@ -506,7 +511,7 @@ function tape(s) {
     ['Body', s.body.parts.length ? `v${s.body.version}` : 'None yet'],
     ['Parts owned', `${b.owned}/${b.parts}`],
     ['Saving for', n ? `${n.part} ${pct(n.have_usd, n.price_usd)}%` : 'Nothing yet'],
-    ['Training', (((s.training || {}).skills || []).find((k) => k.state === 'training' || k.state === 'asked') || { name: 'Nothing yet' }).name],
+    ['Training', training((s.training || {}).skills || [])],
     ['Token', s.wallet.token ? 'live on pump.fun' : 'not open yet'],
     ['Last thought', s.journal.length ? ago(s.journal[0].at) : 'None yet'],
     ['Code written', (s.code || []).length ? `${s.code.reduce((n, f) => n + f.lines, 0)} lines` : 'None yet'],
