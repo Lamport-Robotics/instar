@@ -1,0 +1,148 @@
+<mujoco model="instar">
+  <!-- The model of my body, written from body_numbers on 2026-12-20: 0.9 m, 14.81 kg, 22 joints.
+       Axes: x forward, y left, z up. Every mass, size and joint place is from body_numbers.
+       Joint ranges, damping and armature are my own placeholders until the bench gives real values.
+       Hip, knee and ankle motor masses sit at their joints; hip motors ride on the thigh,
+       knee motor on the thigh, ankle motors on the shin, elbow motor on the upper arm. -->
+  <compiler angle="degree" inertiafromgeom="true" autolimits="true"/>
+  <option timestep="0.002" integrator="implicitfast"/>
+  <default>
+    <!-- placeholders: no rotor inertia or friction measured yet -->
+    <joint damping="0.5" armature="0.01" limited="true"/>
+    <motor ctrllimited="true"/>
+    <!-- body geoms only touch the floor (when I fall), never each other -->
+    <default class="body"><geom contype="2" conaffinity="0" rgba="0.3 0.3 0.35 1"/></default>
+    <default class="foot"><geom contype="1" conaffinity="0" friction="0.9 0.02 0.001" rgba="0.1 0.1 0.1 1"/></default>
+  </default>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1"/>
+    <geom name="floor" type="plane" size="5 5 0.1" contype="0" conaffinity="3" friction="0.9 0.02 0.001"/>
+    <body name="pelvis" pos="0 0 0.4840">
+      <freejoint name="root"/>
+      <site name="imu" pos="0 0 0" size="0.01"/>
+      <geom name="pelvis" class="body" type="box" size="0.0529 0.0907 0.0302" pos="0 0 0" mass="0.311"/>
+      <geom name="waistm" class="body" type="box" size="0.0454 0.0491 0.0227" pos="0 0 0.0530" mass="0.621"/>
+
+      <body name="thigh_l" pos="0.0378 0.0605 -0.0189">
+        <joint name="hip_yaw_l" axis="0 0 1" range="-40 40"/>
+        <joint name="hip_roll_l" axis="1 0 0" range="-20 45"/>
+        <joint name="hip_pitch_l" axis="0 1 0" range="-110 30"/>
+        <geom name="hipm_l" class="body" type="sphere" size="0.0371" pos="0 0 0" mass="1.863"/>
+        <geom name="thigh_l" class="body" type="box" size="0.0340 0.0310 0.0756" pos="-0.0378 0 -0.1021" mass="0.171"/>
+        <geom name="kneem_l" class="body" type="sphere" size="0.0325" pos="0 0 -0.2080" mass="0.88"/>
+        <body name="shank_l" pos="0 0 -0.2080">
+          <joint name="knee_l" axis="0 1 0" range="0 130"/>
+          <geom name="shank_l" class="body" type="box" size="0.0265 0.0234 0.0794" pos="-0.0378 0 -0.1021" mass="0.105"/>
+          <geom name="anklem_l" class="body" type="sphere" size="0.0257" pos="0 0 -0.2026" mass="0.75"/>
+          <body name="foot_l" pos="0 0 -0.2026">
+            <joint name="ankle_pitch_l" axis="0 1 0" range="-50 40"/>
+            <joint name="ankle_roll_l" axis="1 0 0" range="-25 25"/>
+            <geom name="foot_l" class="foot" type="box" size="0.0756 0.0359 0.0189" pos="-0.0378 0 -0.0356" mass="0.11"/>
+            <!-- touch site covers the sole, from just below the floor to 1.5 cm up -->
+            <site name="sole_l" type="box" pos="-0.0378 0 -0.0495" size="0.0756 0.0359 0.0100"/>
+          </body>
+        </body>
+      </body>
+
+      <body name="thigh_r" pos="0.0378 -0.0605 -0.0189">
+        <joint name="hip_yaw_r" axis="0 0 1" range="-40 40"/>
+        <joint name="hip_roll_r" axis="1 0 0" range="-45 20"/>
+        <joint name="hip_pitch_r" axis="0 1 0" range="-110 30"/>
+        <geom name="hipm_r" class="body" type="sphere" size="0.0371" pos="0 0 0" mass="1.863"/>
+        <geom name="thigh_r" class="body" type="box" size="0.0340 0.0310 0.0756" pos="-0.0378 0 -0.1021" mass="0.171"/>
+        <geom name="kneem_r" class="body" type="sphere" size="0.0325" pos="0 0 -0.2080" mass="0.88"/>
+        <body name="shank_r" pos="0 0 -0.2080">
+          <joint name="knee_r" axis="0 1 0" range="0 130"/>
+          <geom name="shank_r" class="body" type="box" size="0.0265 0.0234 0.0794" pos="-0.0378 0 -0.1021" mass="0.105"/>
+          <geom name="anklem_r" class="body" type="sphere" size="0.0257" pos="0 0 -0.2026" mass="0.75"/>
+          <body name="foot_r" pos="0 0 -0.2026">
+            <joint name="ankle_pitch_r" axis="0 1 0" range="-50 40"/>
+            <joint name="ankle_roll_r" axis="1 0 0" range="-25 25"/>
+            <geom name="foot_r" class="foot" type="box" size="0.0756 0.0359 0.0189" pos="-0.0378 0 -0.0356" mass="0.11"/>
+            <site name="sole_r" type="box" pos="-0.0378 0 -0.0495" size="0.0756 0.0359 0.0100"/>
+          </body>
+        </body>
+      </body>
+
+      <body name="torso" pos="0 0 0.0530">
+        <joint name="waist" axis="0 0 1" range="-60 60"/>
+        <geom name="chest" class="body" type="box" size="0.0605 0.1021 0.0983" pos="0 0 0.1210" mass="1.301"/>
+        <geom name="compute" class="body" type="box" size="0.0152 0.0340 0.0170" pos="0.0454 0 0.1777" mass="0.89"/>
+        <geom name="battery" class="body" type="box" size="0.0227 0.0491 0.0416" pos="0.0454 0 0.0907" mass="1.212"/>
+        <geom name="neckm" class="body" type="cylinder" size="0.0189 0.0152" pos="0 0 0.2344" mass="0.055"/>
+
+        <body name="upper_l" pos="0.0378 0.1407 0.1853">
+          <joint name="shoulder_pitch_l" axis="0 1 0" range="-180 60"/>
+          <joint name="shoulder_roll_l" axis="1 0 0" range="-10 120"/>
+          <geom name="shoulderm_l" class="body" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
+          <geom name="upper_l" class="body" type="box" size="0.0227 0.0220 0.0756" pos="-0.0378 0.0106 -0.1097" mass="0.081"/>
+          <geom name="elbowm_l" class="body" type="sphere" size="0.0250" pos="0 0.0106 -0.2005" mass="0.31"/>
+          <body name="fore_l" pos="0 0.0106 -0.2005">
+            <joint name="elbow_l" axis="0 1 0" range="-140 0"/>
+            <geom name="fore_l" class="body" type="box" size="0.0189 0.0189 0.0680" pos="-0.0378 0 -0.0869" mass="0.052"/>
+            <body name="hand_l" pos="0.0122 0 -0.1550">
+              <!-- one wrist joint, taken as a twist about the forearm; the gripper has no joint yet, so the hand is rigid -->
+              <joint name="wrist_l" axis="0 0 1" range="-90 90"/>
+              <geom name="hand_l" class="body" type="box" size="0.0114 0.0212 0.0321" pos="-0.0500 0 -0.0378" mass="0.072"/>
+            </body>
+          </body>
+        </body>
+
+        <body name="upper_r" pos="0.0378 -0.1407 0.1853">
+          <joint name="shoulder_pitch_r" axis="0 1 0" range="-180 60"/>
+          <joint name="shoulder_roll_r" axis="1 0 0" range="-120 10"/>
+          <geom name="shoulderm_r" class="body" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
+          <geom name="upper_r" class="body" type="box" size="0.0227 0.0220 0.0756" pos="-0.0378 -0.0106 -0.1097" mass="0.081"/>
+          <geom name="elbowm_r" class="body" type="sphere" size="0.0250" pos="0 -0.0106 -0.2005" mass="0.31"/>
+          <body name="fore_r" pos="0 -0.0106 -0.2005">
+            <joint name="elbow_r" axis="0 1 0" range="-140 0"/>
+            <geom name="fore_r" class="body" type="box" size="0.0189 0.0189 0.0680" pos="-0.0378 0 -0.0869" mass="0.052"/>
+            <body name="hand_r" pos="0.0122 0 -0.1550">
+              <joint name="wrist_r" axis="0 0 1" range="-90 90"/>
+              <geom name="hand_r" class="body" type="box" size="0.0114 0.0212 0.0321" pos="-0.0500 0 -0.0378" mass="0.072"/>
+            </body>
+          </body>
+        </body>
+
+        <body name="head" pos="0 0 0.2344">
+          <joint name="neck" axis="0 0 1" range="-90 90"/>
+          <geom name="head" class="body" type="box" size="0.0529 0.0491 0.0567" pos="0 0 0.0719" mass="0.316"/>
+          <geom name="eyes" class="body" type="box" size="0.0076 0.0340 0.0095" pos="0.0605 0 0.0832" mass="0.072"/>
+          <site name="camera" pos="0.0605 0 0.0832" size="0.005"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <!-- torque motors, each limited to its motor's peak torque from the page I recorded -->
+    <motor name="hip_yaw_l" joint="hip_yaw_l" ctrlrange="-36 36"/>
+    <motor name="hip_roll_l" joint="hip_roll_l" ctrlrange="-36 36"/>
+    <motor name="hip_pitch_l" joint="hip_pitch_l" ctrlrange="-36 36"/>
+    <motor name="knee_l" joint="knee_l" ctrlrange="-60 60"/>
+    <motor name="ankle_pitch_l" joint="ankle_pitch_l" ctrlrange="-22 22"/>
+    <motor name="ankle_roll_l" joint="ankle_roll_l" ctrlrange="-22 22"/>
+    <motor name="hip_yaw_r" joint="hip_yaw_r" ctrlrange="-36 36"/>
+    <motor name="hip_roll_r" joint="hip_roll_r" ctrlrange="-36 36"/>
+    <motor name="hip_pitch_r" joint="hip_pitch_r" ctrlrange="-36 36"/>
+    <motor name="knee_r" joint="knee_r" ctrlrange="-60 60"/>
+    <motor name="ankle_pitch_r" joint="ankle_pitch_r" ctrlrange="-22 22"/>
+    <motor name="ankle_roll_r" joint="ankle_roll_r" ctrlrange="-22 22"/>
+    <motor name="waist" joint="waist" ctrlrange="-36 36"/>
+    <motor name="shoulder_pitch_l" joint="shoulder_pitch_l" ctrlrange="-14 14"/>
+    <motor name="shoulder_roll_l" joint="shoulder_roll_l" ctrlrange="-14 14"/>
+    <motor name="elbow_l" joint="elbow_l" ctrlrange="-14 14"/>
+    <motor name="wrist_l" joint="wrist_l" ctrlrange="-2.94 2.94"/>
+    <motor name="shoulder_pitch_r" joint="shoulder_pitch_r" ctrlrange="-14 14"/>
+    <motor name="shoulder_roll_r" joint="shoulder_roll_r" ctrlrange="-14 14"/>
+    <motor name="elbow_r" joint="elbow_r" ctrlrange="-14 14"/>
+    <motor name="wrist_r" joint="wrist_r" ctrlrange="-2.94 2.94"/>
+    <motor name="neck" joint="neck" ctrlrange="-2.94 2.94"/>
+  </actuator>
+  <sensor>
+    <gyro name="imu_gyro" site="imu"/>
+    <accelerometer name="imu_acc" site="imu"/>
+    <framequat name="imu_quat" objtype="site" objname="imu"/>
+    <touch name="sole_l" site="sole_l"/>
+    <touch name="sole_r" site="sole_r"/>
+  </sensor>
+</mujoco>
