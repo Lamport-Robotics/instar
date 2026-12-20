@@ -22,6 +22,16 @@ class Training(unittest.TestCase):
         self.assertEqual(note(ask("walk", "done")), "Learned in simulation so far: walk. No body has been built yet.")
         self.assertEqual(note(ask("climb stairs", "training"), ask("walk", "done")), "Learning to climb stairs now, in simulation. Learned so far: walk.")
 
+    def test_asking_to_learn_it_again_does_not_unlearn_it(self):
+        ask = lambda state, result=None: {"kind": "training", "test": "walk", "state": state, "result": result}
+        shown = lambda *asks: state._training({"asks": list(asks)})
+        t = shown(ask("asked"), ask("done", "first walk"))
+        self.assertEqual((t["skills"][1]["state"], t["skills"][1]["result"]), ("done", "first walk"))
+        self.assertEqual(t["note"], "Learned in simulation so far: walk. No body has been built yet.")
+        t = shown(ask("training", "second walk"), ask("done", "first walk"))
+        self.assertEqual((t["skills"][1]["state"], t["skills"][1]["result"]), ("training", "second walk"))
+        self.assertEqual(t["note"], "Learning to walk again now, in simulation. Learned so far: walk.")
+
 
 if __name__ == "__main__":
     unittest.main()

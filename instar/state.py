@@ -25,21 +25,29 @@ TESTS = [("stand", "Stand"), ("walk", "Walk"), ("climb stairs", "Climb stairs"),
 
 
 def _note(skills):
-    learned = ", ".join(k["name"].lower() for k in skills if k["state"] == "done")
-    now = [k["name"].lower() for k in skills if k["state"] == "training"]
+    learned = ", ".join(k["name"].lower() for k in skills if k["learned"])
+    now = [k for k in skills if k["state"] == "training"]
     if now:
-        return f"Learning to {now[0]} now, in simulation. " + (f"Learned so far: {learned}." if learned else "Nothing has been learned yet.")
+        again = " again" if now[0]["learned"] else ""
+        return f"Learning to {now[0]['name'].lower()}{again} now, in simulation. " + (f"Learned so far: {learned}." if learned else "Nothing has been learned yet.")
     if learned:
         return f"Learned in simulation so far: {learned}. No body has been built yet."
     return "Nothing has been trained yet. A whole body has to be chosen first, then it is tested standing, then walking."
 
 
 def _training(rec):
-    asked = {a.get("test"): a for a in reversed(rec["asks"]) if a.get("kind") == "training"}  # asks are newest first: the last time it asked is the one shown
+    asked = {}
+    for a in rec["asks"]:  # newest first
+        if a.get("kind") == "training":
+            asked.setdefault(a.get("test"), []).append(a)
     skills = []
     for test, name in TESTS:
-        a = asked.get(test)
-        skills.append({"name": name, "state": a["state"] if a else "next", "result": (a.get("result") or "Asked for, not run yet") if a else None})
+        runs = asked.get(test, [])
+        learned = next((r for r in runs if r["state"] == "done"), None)
+        a = runs[0] if runs else None
+        if a and a["state"] == "asked" and learned:
+            a = learned  # asking to learn it again does not unlearn it: what was learned shows until the new run starts
+        skills.append({"name": name, "state": a["state"] if a else "next", "result": (a.get("result") or "Asked for, not run yet") if a else None, "learned": bool(learned)})
     out = {"note": _note(skills), "skills": skills, "loads": [], "loads_note": ""}
     lo = rec.get("loads")
     if lo:
