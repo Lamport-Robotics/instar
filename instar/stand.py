@@ -5,6 +5,8 @@
 
 Every joint is held at the pose it starts in by a plain position hold, capped at the motor's own limit.
 That pose is the one the file opens in, or a keyframe of the file when its name is given.
+A motor that carries user="..." in the file has that as its no-load speed in rad/s: its torque then
+falls in a straight line from the peak at rest to nothing at that speed. Braking keeps the full peak.
 Nothing here is learned: it shows whether the body as drawn can stand at all, and what that costs each joint."""
 import sys
 
@@ -19,6 +21,21 @@ def gains(peak):
     """Stiffness and damping of the hold, from how strong the motor is."""
     kp = np.where(peak >= 20, 200.0, np.where(peak >= 10, 30.0, 5.0))
     return kp, kp / 25
+
+
+def speeds(m):
+    """Each motor's no-load speed in rad/s, from user="..." on the motor. None where the file gives none."""
+    if m.nuser_actuator < 1:
+        return None
+    w = m.actuator_user[:, 0].copy()
+    return np.where(w > 0, w, np.inf)
+
+
+def reach(peak, w0, qd):
+    """The most torque a motor can give each way at the speed its joint is turning."""
+    if w0 is None:
+        return -peak, peak
+    return -peak * np.clip(1 + qd / w0, 0, 1), peak * np.clip(1 - qd / w0, 0, 1)
 
 
 def pose(mujoco, m, d, key):
@@ -37,11 +54,12 @@ def run(mujoco, m, d, root, chest, push=None, seconds=SECONDS, hold=True, key=-1
     start, height = d.qpos[q].copy(), d.xpos[root][2]
     peak = m.actuator_ctrlrange[:, 1]
     kp, kd = gains(peak)
+    w0 = speeds(m)
     used, sway = np.zeros(m.nu), 0.0
     for k in range(int(seconds / m.opt.timestep)):
         t = k * m.opt.timestep
         if hold:
-            d.ctrl[:] = np.clip(kp * (start - d.qpos[q]) - kd * d.qvel[v], -peak, peak)
+            d.ctrl[:] = np.clip(kp * (start - d.qpos[q]) - kd * d.qvel[v], *reach(peak, w0, d.qvel[v]))
             if t > 0.5:  # after it has settled on its feet
                 used = np.maximum(used, np.abs(d.ctrl))
         d.xfrc_applied[:] = 0
@@ -73,6 +91,12 @@ def main():
     motors = [name(mujoco.mjtObj.mjOBJ_ACTUATOR, i) for i in range(m.nu)]
     top = max(d.geom_xpos[g][2] + (m.geom_size[g][2] if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX else m.geom_size[g][0]) for g in range(m.ngeom) if m.geom_bodyid[g])
     print(f"mujoco {mujoco.__version__}: {m.njnt - 1} joints, {m.nu} motors, {m.body_mass.sum():.3f} kg, {top:.3f} m tall" + (f", from the pose {sys.argv[2]}" if key >= 0 else ""))
+    w0 = speeds(m)
+    if w0 is None:
+        print("no motor has a speed limit in this file: each gives its full torque at any speed")
+    else:
+        kinds = sorted({(float(m.actuator_ctrlrange[i, 1]), float(w0[i])) for i in range(m.nu)}, reverse=True)
+        print("speed limits: " + ", ".join(f"{t:g} N m motors to {w:.1f} rad/s" if np.isfinite(w) else f"{t:g} N m motors none" for t, w in kinds))
     low = min(d.geom_xpos[g][2] - m.geom_size[g][2] for g in range(m.ngeom) if (name(mujoco.mjtObj.mjOBJ_GEOM, g) or "").startswith("foot"))
     print(f"soles start {1000 * low:+.1f} mm from the floor")
     weight = d.subtree_com[root][0]
