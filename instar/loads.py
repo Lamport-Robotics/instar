@@ -9,18 +9,25 @@ G = 9.81
 MOTOR_AT = {"hip": 3, "knee": 1, "ankle": 2, "shoulder": 2, "elbow": 1, "wrist": 1, "waist": 1, "neck": 1}
 LINKS = ("head", "chest", "pelvis", "upper", "fore", "hand", "thigh", "shank", "foot")
 ITEM = {"battery": "battery", "compute": "computer", "eyes": "depth camera"}
+OWN = {"foot": "feet", "hand": "hands"}  # links recorded as things of their own, a pair at a time
 
 
 def masses(built, picks, other, structure_kg):
-    """Mass of every part in kg. Motors sit where their joint is; the frame is spread over the links by volume."""
+    """Mass of every part in kg. Motors sit where their joint is; the frame is spread over the links by volume.
+    Feet and hands, once chosen, weigh what was recorded for the pair and take no share of the frame."""
     parts = built["parts"]
     link = [p for p in parts if p["id"].split("_")[0] in LINKS]
-    volume = {p["id"]: math.prod(p["size"]) for p in link}
+    own = {}
+    for p in link:
+        pair = (other.get(OWN.get(p["id"].split("_")[0])) or {}).get("mass_kg")
+        if pair:
+            own[p["id"]] = pair / 2
+    volume = {p["id"]: math.prod(p["size"]) for p in link if p["id"] not in own}
     whole = sum(volume.values())
     out = {}
     for p in parts:
         stem = p["id"].split("_")[0]
-        m = structure_kg * volume[p["id"]] / whole if p["id"] in volume else 0.0
+        m = own.get(p["id"], structure_kg * volume[p["id"]] / whole if p["id"] in volume else 0.0)
         if stem in MOTOR_AT and stem in picks:
             m += picks[stem]["mass_kg"] * MOTOR_AT[stem]
         if stem == "hand" and "wrist" in picks:
