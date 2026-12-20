@@ -25,7 +25,7 @@ TESTS = [("stand", "Stand"), ("walk", "Walk"), ("climb stairs", "Climb stairs"),
 
 
 def _training(rec):
-    asked = {a.get("test"): a for a in rec["asks"] if a.get("kind") == "training"}
+    asked = {a.get("test"): a for a in reversed(rec["asks"]) if a.get("kind") == "training"}  # asks are newest first: the last time it asked is the one shown
     skills = []
     for test, name in TESTS:
         a = asked.get(test)
