@@ -2,15 +2,18 @@
 
     python -m instar.walk written/sim/instar.xml --out out/walk             # the real run, on a graphics card
     python -m instar.walk written/sim/instar.xml --out out/try --smoke      # seconds, on anything: proves the loop
+    python -m instar.walk written/sim/instar.xml --out out/soft --cap 0.6   # the same, with knees and ankles held to 60% of their peak
     python -m instar.walk written/sim/instar.xml --play out/walk/policy.json    # walk a saved policy, learn nothing
 
 MJX runs thousands of copies of the body at once and PPO (Brax) learns from all of them. The policy sees
-what the body will be able to sense: how it is turning, which way is down, its joints, a clock for its
-steps and the speed it is asked to walk at. Fifty times a second it answers with a target angle for each
+what the body will be able to sense: how it is turning, which way is down, how far it has turned from
+the way it was asked to face, its joints, a clock for its steps and the speed it is asked to walk at. Fifty times a second it answers with a target angle for each
 of the twelve leg joints. The waist, the arms and the neck are held where they start.
 
 Each motor follows its target with a position hold and gives no more than the file allows: its peak
 torque, falling in a straight line to nothing at the no-load speed written as user="..." on the motor.
+With --cap 0.6 the knee and ankle motors are held to that share of their peak, while it learns and when
+its walk is measured: a walk that still works then leaves the rest of the motor spare.
 
 While it learns only the soles touch the floor and the legs pass through each other; a penalty keeps the
 feet apart instead. What comes out is then walked on the file as it was written, legs colliding, on plain
@@ -37,11 +40,12 @@ SPEEDS = (0.15, 0.45)       # m/s it is asked for while learning
 LIFT = 0.05                 # m a swinging sole should clear
 DOWN = 0.006                # m: a sole this close to the floor is on it
 LEGS = ("hip_", "knee_", "ankle_")
-SEEN = "turning(3) down(3) asked speed(1) step clock sin cos(2) joint angles from the pose(n) joint speeds*0.05(n) last answer(legs)"
+CAPPED = ("knee_", "ankle_")  # the motors --cap holds back
+SEEN = "turning(3) down(3) turned from the way asked, rad(1) asked speed(1) step clock sin cos(2) joint angles from the pose(n) joint speeds*0.05(n) last answer(legs)"
 
 
 def motors(m):
-    """Each motor: its joint, its peak torque, its no-load speed and the hold that drives it."""
+    """Each motor: its joint, its peak torque, the torque it is allowed, its no-load speed and the hold that drives it."""
     joint = m.actuator_trnid[:, 0]
     peak = m.actuator_ctrlrange[:, 1].copy()
     w0 = m.actuator_user[:, 0].copy() if m.nuser_actuator > 0 else np.zeros(m.nu)
@@ -50,7 +54,7 @@ def motors(m):
     names = [m.actuator(i).name for i in range(m.nu)]
     return {
         "names": names, "q": m.jnt_qposadr[joint], "v": m.jnt_dofadr[joint],
-        "peak": peak, "w0": np.where(w0 > 0, w0, np.inf), "kp": kp, "kd": kp / 25,
+        "peak": peak, "limit": peak.copy(), "w0": np.where(w0 > 0, w0, np.inf), "kp": kp, "kd": kp / 25,
         "lo": np.where(limited, m.jnt_range[joint, 0], -math.pi), "hi": np.where(limited, m.jnt_range[joint, 1], math.pi),
         "legs": np.array([i for i, n in enumerate(names) if n.startswith(LEGS)]),
         "hips": np.array([i for i, n in enumerate(names) if n.startswith(("hip_yaw", "hip_roll"))]),
@@ -60,7 +64,13 @@ def motors(m):
 def torque(xp, mo, target, q, qd, kp):
     """The hold, cut to what the motor can give each way at the speed its joint is turning."""
     u = kp * (target - q) - mo["kd"] * qd
-    return xp.clip(u, -mo["peak"] * xp.clip(1 + qd / mo["w0"], 0, 1), mo["peak"] * xp.clip(1 - qd / mo["w0"], 0, 1))
+    return xp.clip(u, -mo["limit"] * xp.clip(1 + qd / mo["w0"], 0, 1), mo["limit"] * xp.clip(1 - qd / mo["w0"], 0, 1))
+
+
+def capped(mo, share):
+    """The same motors with the knees and ankles held to a share of their peak."""
+    held = np.array([n.startswith(CAPPED) for n in mo["names"]])
+    return dict(mo, limit=mo["peak"] * np.where(held, share, 1.0))
 
 
 def soles(m):
@@ -118,10 +128,13 @@ def environment(m, mo, pose, qpos0):
     stand, start, h0 = jp.array(pose), jp.array(qpos0), float(qpos0[2])
     legs, step = len(mo["legs"]), FRAMES * DT
 
+    def facing(q):
+        return jp.arctan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] * q[2] + q[3] * q[3]))  # turned from the way it is asked to walk, +x
+
     def sense(ps, last, clock, ask):
         down = bmath.rotate(jp.array([0.0, 0.0, -1.0]), bmath.quat_inv(ps.qpos[3:7]))
         turn = 2 * jp.pi * clock
-        return jp.concatenate([ps.qvel[3:6], down, ask[None], jp.sin(turn)[None], jp.cos(turn)[None], ps.qpos[J["q"]] - stand, ps.qvel[J["v"]] * 0.05, last])
+        return jp.concatenate([ps.qvel[3:6], down, facing(ps.qpos[3:7])[None], ask[None], jp.sin(turn)[None], jp.cos(turn)[None], ps.qpos[J["q"]] - stand, ps.qvel[J["v"]] * 0.05, last])
 
     class Walk(PipelineEnv):
         def __init__(self):
@@ -132,8 +145,10 @@ def environment(m, mo, pose, qpos0):
             return legs
 
         def reset(self, rng):
-            rng, a, b, c, e = jax.random.split(rng, 5)
+            rng, a, b, c, e, f = jax.random.split(rng, 6)
             q = start.at[J["q"][J["legs"]]].add(jax.random.uniform(a, (legs,), minval=-0.05, maxval=0.05))
+            off = jax.random.uniform(f, minval=-0.2, maxval=0.2)  # it starts a little turned away, so it learns to come back
+            q = q.at[3:7].set(bmath.quat_mul(jp.array([jp.cos(off / 2), 0.0, 0.0, jp.sin(off / 2)]), start[3:7]))
             ps = self.pipeline_init(q, jp.zeros(self.sys.qd_size()))
             info = {
                 "rng": rng, "t": jp.zeros(()), "last": jp.zeros(legs),
@@ -142,8 +157,8 @@ def environment(m, mo, pose, qpos0):
                 "soles": feet(jp, ps.geom_xpos[foot], ps.geom_xmat[foot], corners)[1],
             }
             seen = sense(ps, info["last"], info["clock"], info["ask"])
-            obs = {"state": seen, "privileged_state": jp.concatenate([seen, jp.zeros(3), ps.qpos[2:3], jp.ones(2)])}
-            return State(ps, obs, jp.zeros(()), jp.zeros(()), {"speed": jp.zeros(()), "in step": jp.zeros(()), "fell": jp.zeros(())}, info)
+            obs = {"state": seen, "privileged_state": jp.concatenate([seen, jp.zeros(3), ps.qpos[1:3], jp.ones(2)])}
+            return State(ps, obs, jp.zeros(()), jp.zeros(()), {"speed": jp.zeros(()), "in step": jp.zeros(()), "fell": jp.zeros(()), "turned": jp.zeros(()), "torque": jp.zeros(())}, info)
 
         def step(self, state, action):
             info = state.info
@@ -157,13 +172,14 @@ def environment(m, mo, pose, qpos0):
 
             def tick(ps, _):
                 u = torque(jp, J, target, ps.qpos[J["q"]], ps.qvel[J["v"]], J["kp"] * info["stiff"])
-                return self._pipeline.step(self.sys, ps, u, self._debug), jp.sum(jp.square(u))
+                share = jp.abs(u / J["peak"])[J["legs"]]
+                return self._pipeline.step(self.sys, ps, u, self._debug), (jp.sum(jp.square(share)), jp.max(share))
 
-            ps, effort = jax.lax.scan(tick, ps, (), FRAMES)
+            ps, (effort, hardest) = jax.lax.scan(tick, ps, (), FRAMES)
             inv = bmath.quat_inv(ps.qpos[3:7])
             v, w = bmath.rotate(ps.qvel[0:3], inv), ps.qvel[3:6]
             down = bmath.rotate(jp.array([0.0, 0.0, -1.0]), inv)
-            h, ask = ps.qpos[2], info["ask"]
+            h, ask, turned, aside = ps.qpos[2], info["ask"], facing(ps.qpos[3:7]), ps.qpos[1] - start[1]
             low, mid = feet(jp, ps.geom_xpos[foot], ps.geom_xmat[foot], corners)
             on = low < DOWN
             slid = jp.sum(jp.square((mid - jp.where(fresh, mid, info["soles"]))[:, :2] / step), axis=1)
@@ -173,11 +189,12 @@ def environment(m, mo, pose, qpos0):
             bend = ps.qpos[J["q"]] - stand
             r = (
                 1.0 * jp.exp(-(jp.square(v[0] - ask) + jp.square(v[1])) / 0.06)      # walk at the speed asked, straight
-                + 0.5 * jp.exp(-jp.square(w[2]) / 0.25)                             # without turning
+                + 0.5 * jp.exp(-jp.square(turned) / 0.1)                            # facing the way it was asked to
                 + 0.2 * jp.sum(on == due)                                           # feet down and up on the clock
                 + 0.15                                                              # still up
                 - 2.0 * jp.square(ps.qvel[2])                                       # no bobbing
-                - 0.05 * (jp.square(w[0]) + jp.square(w[1]))                        # no rocking
+                - 0.05 * jp.sum(jp.square(w))                                       # no rocking, no spinning
+                - 0.5 * jp.clip(jp.square(aside), 0.0, 1.0)                         # on its line, not beside it
                 - 2.0 * (jp.square(down[0]) + jp.square(down[1]))                   # upright
                 - 10.0 * jp.square(h - h0)                                          # at its own height
                 - 20.0 * jp.sum(jp.square(mid[:, 2] - LIFT) * (1 - on))             # a swinging sole clears the floor
@@ -186,7 +203,7 @@ def environment(m, mo, pose, qpos0):
                 - 1.0 * jp.sum(jp.square(bend[J["hips"]]))                          # legs point forward
                 - 0.01 * jp.sum(jp.square(action - last))                           # smooth answers
                 - 1e-3 * jp.sum(jp.square(ps.qvel[J["v"]][J["legs"]]))              # slow joints
-                - 1e-5 * jp.mean(effort)                                            # little torque
+                - 0.1 * jp.mean(effort)                                             # little of each motor: the sum of (torque / peak) squared
             )
             sound = jp.all(jp.isfinite(ps.qpos)) & jp.all(jp.isfinite(ps.qvel)) & (jp.max(jp.abs(jp.nan_to_num(ps.qvel))) < 200.0)
             fell = (-down[2] < 0.8) | (h < 0.7 * h0) | jp.logical_not(sound)
@@ -194,10 +211,10 @@ def environment(m, mo, pose, qpos0):
             seen = sense(ps, action, (info["clock"] + (t + 1) * step / PERIOD) % 1.0, ask)
             obs = {
                 "state": jp.nan_to_num(seen + 0.02 * jax.random.normal(k2, seen.shape)),
-                "privileged_state": jp.nan_to_num(jp.concatenate([seen, v, ps.qpos[2:3], on.astype(jp.float32)])),
+                "privileged_state": jp.nan_to_num(jp.concatenate([seen, v, ps.qpos[1:3], on.astype(jp.float32)])),
             }
             info.update(rng=rng, t=t + 1, last=action, soles=mid)
-            state.metrics.update(speed=jp.nan_to_num(v[0]), **{"in step": jp.mean(on == due), "fell": fell.astype(jp.float32)})
+            state.metrics.update(speed=jp.nan_to_num(v[0]), turned=jp.nan_to_num(jp.abs(turned)), torque=jp.nan_to_num(jp.max(hardest)), **{"in step": jp.mean(on == due), "fell": fell.astype(jp.float32)})
             return state.replace(pipeline_state=ps, obs=obs, reward=reward, done=fell.astype(jp.float32))
 
     return Walk()
@@ -230,11 +247,11 @@ def save(out, params, mo, pose, qpos0, hidden, steps):
     norm, policy, _ = params
     layers = [{"w": plain(np.asarray(policy["params"][f"hidden_{i}"]["kernel"]).tolist()), "b": plain(np.asarray(policy["params"][f"hidden_{i}"]["bias"]).tolist())} for i in range(len(hidden) + 1)]
     doc = {
-        "format": "instar-walk/1", "made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "steps": int(steps),
+        "format": "instar-walk/2", "made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "steps": int(steps),
         "hz": round(1 / (FRAMES * DT)), "physics_dt": DT, "period_s": PERIOD, "stance": STANCE, "reach_rad": REACH, "speeds_mps": list(SPEEDS),
         "sees": SEEN, "answers": "tanh of the first half of the last layer, times reach_rad, added to the pose of the leg joints",
         "joints": mo["names"], "legs": plain(mo["legs"].tolist()), "pose": plain(pose.tolist()), "start": plain(qpos0.tolist()),
-        "kp": plain(mo["kp"].tolist()), "kd": plain(mo["kd"].tolist()),
+        "kp": plain(mo["kp"].tolist()), "kd": plain(mo["kd"].tolist()), "limit_nm": plain(mo["limit"].tolist()),
         "mean": plain(np.asarray(norm.mean["state"]).tolist()), "std": plain(np.asarray(norm.std["state"]).tolist()),
         "activation": "silu", "layers": layers,
     }
@@ -256,6 +273,8 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None):
     mo = motors(m)
     if mo["names"] != doc["joints"]:
         raise SystemExit("this policy was learned on other motors than this file has")
+    mo["limit"] = np.array(doc.get("limit_nm", mo["peak"]))  # the torque it learned with is the torque it walks with
+    faces = doc["format"] != "instar-walk/1"                  # the first walks were not told which way they faced
     kp, pose, legs = np.array(doc["kp"]), np.array(doc["pose"]), np.array(doc["legs"])
     foot, corners = soles(m)
     m.opt.timestep = DT
@@ -280,7 +299,8 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None):
         rot = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
         down = rot.T @ np.array([0.0, 0.0, -1.0])
         turn = 2 * math.pi * ((k * step / doc["period_s"]) % 1.0)
-        obs = np.concatenate([d.qvel[3:6], down, [ask], [math.sin(turn)], [math.cos(turn)], d.qpos[mo["q"]] - pose, d.qvel[mo["v"]] * 0.05, last])
+        turned = [math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))] if faces else []
+        obs = np.concatenate([d.qvel[3:6], down, turned, [ask], [math.sin(turn)], [math.cos(turn)], d.qpos[mo["q"]] - pose, d.qvel[mo["v"]] * 0.05, last])
         h = (obs - mean) / (std + 1e-8)
         for i, (a, b) in enumerate(layers):
             h = h @ a + b
@@ -344,11 +364,13 @@ def learn(a, mujoco):
     out.mkdir(parents=True, exist_ok=True)
     written = mujoco.MjModel.from_xml_path(a.model)
     m = for_learning(mujoco, a.model)
-    mo = motors(m)
+    mo = capped(motors(m), a.cap)
     pose, qpos0 = standing(mujoco, m, mo)
     limits = sorted({(float(p), float(w)) for p, w in zip(mo["peak"], mo["w0"])}, reverse=True)
     print(f"{m.nu} motors, {len(mo['legs'])} of them driven, {m.body_mass.sum():.3f} kg, pelvis at {qpos0[2]:.3f} m, on {jax.devices()[0]}")
     print("speed limits: " + ", ".join(f"{p:g} N m to {w:.1f} rad/s" if np.isfinite(w) else f"{p:g} N m none" for p, w in limits), flush=True)
+    if a.cap < 1:
+        print(f"knees and ankles held to {a.cap:.0%} of their peak: " + ", ".join(f"{n} {l:g} N m" for n, l, p in zip(mo["names"], mo["limit"], mo["peak"]) if l < p and n.endswith("_l")), flush=True)
     env = environment(m, mo, pose, qpos0)
     hidden = (256, 128, 128)
     if a.smoke:
@@ -365,7 +387,8 @@ def learn(a, mujoco):
     def progress(steps, metrics):
         n = max(1.0, float(metrics.get("eval/avg_episode_length", 1.0)))
         row = {"steps": int(steps), "reward": round(float(metrics.get("eval/episode_reward", 0.0)), 3), "stayed_up_s": round(n * FRAMES * DT, 2),
-               "speed_mps": round(float(metrics.get("eval/episode_speed", 0.0)) / n, 3), "in_step": round(float(metrics.get("eval/episode_in step", 0.0)) / n, 3), "minutes": round((time.time() - began) / 60, 1)}
+               "speed_mps": round(float(metrics.get("eval/episode_speed", 0.0)) / n, 3), "in_step": round(float(metrics.get("eval/episode_in step", 0.0)) / n, 3),
+               "turned_deg": round(math.degrees(float(metrics.get("eval/episode_turned", 0.0)) / n), 1), "hardest_share": round(float(metrics.get("eval/episode_torque", 0.0)) / n, 3), "minutes": round((time.time() - began) / 60, 1)}
         curve.append(row)
         print(json.dumps(row), flush=True)
         (out / "curve.json").write_text(json.dumps(curve))
@@ -399,6 +422,7 @@ def main():
     ap.add_argument("--envs", type=int, default=4096, help="copies of the body walking at once")
     ap.add_argument("--minutes", type=float, default=0, help="stop learning after this long and keep what there is")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--cap", type=float, default=1.0, help="the share of its peak torque a knee or ankle motor may give, 0.6 for 60%%")
     ap.add_argument("--ask", type=float, default=0.3, help="m/s the finished walk is asked for")
     ap.add_argument("--smoke", action="store_true", help="a few seconds of learning, to see that everything runs")
     ap.add_argument("--play", help="a policy.json: walk it on the model and print the measurements")
