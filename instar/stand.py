@@ -1,8 +1,10 @@
 """Stands a body model up in MuJoCo and pushes it. This is what is run when the mind asks for a standing test.
 
     python -m instar.stand written/sim/instar.xml
+    python -m instar.stand written/sim/instar.xml bent
 
-Every joint is held at the pose the file starts in by a plain position hold, capped at the motor's own limit.
+Every joint is held at the pose it starts in by a plain position hold, capped at the motor's own limit.
+That pose is the one the file opens in, or a keyframe of the file when its name is given.
 Nothing here is learned: it shows whether the body as drawn can stand at all, and what that costs each joint."""
 import sys
 
@@ -19,9 +21,17 @@ def gains(peak):
     return kp, kp / 25
 
 
-def run(mujoco, m, d, root, chest, push=None, seconds=SECONDS, hold=True):
-    mujoco.mj_resetData(m, d)
+def pose(mujoco, m, d, key):
+    """Back to the starting pose, standing still."""
+    if key < 0:
+        mujoco.mj_resetData(m, d)
+    else:
+        mujoco.mj_resetDataKeyframe(m, d, key)
     mujoco.mj_forward(m, d)
+
+
+def run(mujoco, m, d, root, chest, push=None, seconds=SECONDS, hold=True, key=-1):
+    pose(mujoco, m, d, key)
     joint = m.actuator_trnid[:, 0]
     q, v = m.jnt_qposadr[joint], m.jnt_dofadr[joint]
     start, height = d.qpos[q].copy(), d.xpos[root][2]
@@ -44,7 +54,7 @@ def run(mujoco, m, d, root, chest, push=None, seconds=SECONDS, hold=True):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
     try:
         import mujoco
@@ -52,28 +62,33 @@ def main():
         raise SystemExit("pip install mujoco")
     m = mujoco.MjModel.from_xml_path(sys.argv[1])
     d = mujoco.MjData(m)
-    mujoco.mj_forward(m, d)
+    key = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_KEY, sys.argv[2]) if len(sys.argv) == 3 else -1
+    if len(sys.argv) == 3 and key < 0:
+        raise SystemExit(f"no keyframe named {sys.argv[2]} in this file")
+    pose(mujoco, m, d, key)
     name = lambda kind, i: mujoco.mj_id2name(m, kind, i)
     root = int(m.jnt_bodyid[list(m.jnt_type).index(mujoco.mjtJoint.mjJNT_FREE)])
     chest = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "torso")
     chest = chest if chest >= 0 else root
     motors = [name(mujoco.mjtObj.mjOBJ_ACTUATOR, i) for i in range(m.nu)]
     top = max(d.geom_xpos[g][2] + (m.geom_size[g][2] if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX else m.geom_size[g][0]) for g in range(m.ngeom) if m.geom_bodyid[g])
-    print(f"mujoco {mujoco.__version__}: {m.njnt - 1} joints, {m.nu} motors, {m.body_mass.sum():.3f} kg, {top:.3f} m tall")
+    print(f"mujoco {mujoco.__version__}: {m.njnt - 1} joints, {m.nu} motors, {m.body_mass.sum():.3f} kg, {top:.3f} m tall" + (f", from the pose {sys.argv[2]}" if key >= 0 else ""))
+    low = min(d.geom_xpos[g][2] - m.geom_size[g][2] for g in range(m.ngeom) if (name(mujoco.mjtObj.mjOBJ_GEOM, g) or "").startswith("foot"))
+    print(f"soles start {1000 * low:+.1f} mm from the floor")
     weight = d.subtree_com[root][0]
     for g in range(m.ngeom):
         if (name(mujoco.mjtObj.mjOBJ_GEOM, g) or "").startswith("foot"):
             x, y, half = d.geom_xpos[g][0], d.geom_xpos[g][1], m.geom_size[g]
             print(f"{name(mujoco.mjtObj.mjOBJ_GEOM, g)}: {2000 * half[0]:.0f} by {2000 * half[1]:.0f} mm, {1000 * (x + half[0] - weight):.0f} mm of sole ahead of the body's weight and {1000 * (weight - x + half[0]):.0f} mm behind")
-    r = run(mujoco, m, d, root, chest, seconds=2.0, hold=False)
+    r = run(mujoco, m, d, root, chest, seconds=2.0, hold=False, key=key)
     print("no torque, 2 s:", "still up, which is wrong" if r["stood"] else "falls, as it should")
-    r = run(mujoco, m, d, root, chest)
+    r = run(mujoco, m, d, root, chest, key=key)
     print(f"held, {SECONDS:g} s: {'stood' if r['stood'] else 'fell'}, leaning {r['lean']:.1f} degrees")
     for i in np.argsort(-r["used"])[:8]:
         if r["nm"][i] >= 0.05:
             print(f"  {motors[i]}: {r['nm'][i]:.2f} N m, {100 * r['used'][i]:.0f}% of its limit")
     for way, n, force in PUSHES:
-        r = run(mujoco, m, d, root, chest, push=force)
+        r = run(mujoco, m, d, root, chest, push=force, key=key)
         i = int(np.argmax(r["used"]))
         print(f"push {way}, {n} N for {PUSH_FOR:g} s at the chest: {'stood' if r['stood'] else 'fell'}, swayed {r['sway']:.1f} degrees, {motors[i]} at {100 * r['used'][i]:.0f}% of its limit")
 
