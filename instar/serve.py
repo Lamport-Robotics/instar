@@ -33,8 +33,7 @@ class Live:
             usd = wallet.sol_usd()
             if usd:  # the mind reads it too, but only while it is at work
                 self.rate = {"usd": usd, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": wallet.RATE}
-        self.sol = wallet.balance(self.address)
-        self.usdc = wallet.usdc(self.address)
+        self.sol, self.usdc = wallet.balance(self.address), wallet.usdc(self.address)  # both or neither
         self.at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.rows = wallet.sync(self.address)
 
