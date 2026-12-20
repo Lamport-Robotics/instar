@@ -1,39 +1,21 @@
 #!/usr/bin/env python3
-"""Shared bench code for RobStride motors (RS03 knee, RS06 hip). Version 2.
+"""Shared bench code for RobStride motors (RS03 knee, RS06 hip, RS00 arm).
+Version 3. Framing, safety checks, pretend motor and log; each motor's own
+file holds its scaling and test limits in a Spec and calls main().
+v2: scale reading checked; limit checks raise errors, not asserts.
+v3: optional soft read of the torque constant (Spec.kt_param). Only a value
+within kt_tol of kt_expected lowers the current fence to current_limit_kt_ok.
+No reply, refusal, 0, nan or other values keep current_limit, logged.
 
-Taken from the knee test program, version 3, after Lamport's third review
-found nothing more to change in it. That knee file is left untouched until
-its motor arrives; when it next changes it moves onto this module, so a
-safety fix cannot land in one copy and miss the other. This module holds
-what every RobStride bench test shares: the adapter's AT framing, the safety
-checks, the pretend motor and the log. Each motor's own file holds only its
-scaling table and its test limits, in a Spec, and calls main().
+NEEDS: Python 3.8+; pyserial for a real motor. Adapter: RobStride USB to CAN
+(CH340), /dev/ttyUSB0 on Linux. DIP 1 OFF, DIP 2 ON (120 ohm). Supply and
+clamping: see the motor's own file.
 
-VERSION 2 (answers the review of version 1)
-- The typed scale reading is now checked against the expected grams. A
-  reading that is not a number, or is off by more than SCALE_TOL plus
-  SCALE_SLACK_G, stops the test before the next, higher torque. The dry run
-  cannot catch a wrong torque range, because the pretend motor uses the same
-  Spec; the first hold on the real motor is the only place it shows.
-- Limit checks are no longer assert statements (python -O skips those).
-  They raise an error.
-
-NEEDS: Python 3.8+. Real motor: pyserial. Dry run: standard library only.
-Adapter: RobStride USB to CAN module (CH340), /dev/ttyUSB0 on Linux,
-/dev/cu.wchusbserial* on macOS. DIP 1 OFF (bootloader), DIP 2 ON (120 ohm).
-Supply, clamping and lever: see the motor's own file.
-
-SOURCES (protocol)
-- RobStride RS03 and RS06 user manuals (github.com/RobStride/
-  Product_Information). Both give the same 29-bit protocol at 1 Mbps: bits
-  28-24 type, 15-8 host id or data, 7-0 motor id; parameters 0x7005
-  run_mode, 0x700B limit_torque, 0x7018 limit_cur, 0x7019 mechPos, 0x701C
-  VBUS, 0x7028 canTimeout (uint32, 20000 = 1 s, 0 = off). Type 18 writes are
-  lost at power off, so nothing here changes a motor for good. Only the
-  scaling ranges differ between models; they come from each motor's Spec.
-- AT serial framing: reverse engineered by two open projects
-  (dawnmainak/Robstride_Control_Gui, Robocopmark/daedalus-hil-emulator),
-  NOT from the maker. Every reply is checked; anything unexpected stops.
+SOURCES: RobStride RS03, RS06, RS00 user manuals: 29-bit frames, 1 Mbps,
+bits 28-24 type, 15-8 host id or data, 7-0 motor id. Type 18 writes are lost
+at power off. AT serial framing is from two open projects
+(dawnmainak/Robstride_Control_Gui, Robocopmark/daedalus-hil-emulator), NOT
+from the maker; every reply is checked and anything unexpected stops.
 """
 import math
 import struct
@@ -46,17 +28,16 @@ class SpecError(Exception):
 
 
 def _need(cond, msg):
-    # Not assert: python -O would skip an assert without a word.
+    # Not assert: python -O skips asserts.
     if not cond:
         raise SpecError(msg)
 
 
 class Spec:
-    """One motor model: manual ranges plus the limits of this test."""
 
     def __init__(self, **kw):
+        self.kt_param = None   # no torque constant check unless the Spec asks
         self.__dict__.update(kw)
-        # Every test limit must sit inside the manual's range.
         _need(0 < self.torque_limit <= self.t_max, "torque limit outside manual range")
         _need(0 < self.speed_limit <= self.v_max, "speed limit outside manual range")
         _need(0 < self.kp_limit <= self.kp_max, "kp limit outside manual range")
@@ -69,22 +50,26 @@ class Spec:
               "a hold torque is above the torque limit")
         _need(list(self.hold_torques) == sorted(self.hold_torques),
               "hold torques must rise, so a bad scale reading stops before a higher one")
+        if self.kt_param:
+            _need(self.kt_expected > 0, "kt_expected must be above 0")
+            _need(0 < self.kt_tol < 0.5, "kt_tol must be between 0 and 0.5")
+            _need(0 < self.current_limit_kt_ok <= self.current_limit,
+                  "lowered fence must not be above current_limit")
+            _need(self.torque_limit / self.kt_expected < self.current_limit_kt_ok,
+                  "lowered fence would block the torque limit")
 
 
 # ---- Shared, not model-specific -----------------------------------------
 REPLY_TIMEOUT_S = 0.1    # a missing reply means stop
 LOOP_HZ = 50
 VBUS_EVERY = 10          # read VBUS every 10 control steps (5 per second)
-# Motor's own CAN timeout, 4000 counts = 0.2 s = ten control steps. Armed
-# only just before enable, set to 0 before any keyboard wait.
-# OPEN: the manuals give the threshold but not what the motor does when it
-# trips. To be checked on the bench later, never assumed.
+# CAN timeout 4000 = 0.2 s, armed just before enable, 0 before any keyboard
+# wait. OPEN: what the motor does when it trips; to be seen on the bench.
 CAN_TIMEOUT_COUNTS = 4000
 CAN_TIMEOUT_OFF = 0
 HOST_ID = 0xFD  # chosen by me; no required value found in the manuals.
-# Scale check. A wrong torque range for a model is off by a large factor
-# (60 in place of 36 is 1.67 times). Friction, lever flex and a kitchen
-# scale are not. 30 % plus 20 g passes honest error and stops a wrong range.
+# A wrong torque range is off by a large factor (60/36 = 1.67); friction and
+# a kitchen scale are not. 30 % plus 20 g stops a wrong range.
 SCALE_TOL = 0.30
 SCALE_SLACK_G = 20.0
 T_GET_ID, T_CONTROL, T_FEEDBACK, T_ENABLE, T_STOP = 0, 1, 2, 3, 4
@@ -94,7 +79,6 @@ P_MECH_POS, P_CAN_TIMEOUT = 0x7019, 0x7028
 MODE_RESET, MODE_RUN = 0, 2
 FAULT_NAMES = {16: "undervoltage", 17: "overcurrent", 18: "overtemperature",
                19: "magnetic encoder", 20: "stall/overload", 21: "uncalibrated"}
-# Any fault bit at all is treated as stop.
 
 
 class Stop(Exception):
@@ -140,12 +124,11 @@ def at_decode(frame):
 
 
 class FakeMotor:
-    """Pretend motor speaking the same AT frames, scaled by the same Spec.
-    stale=True leaves a late 'enabled' frame in the input after a stop.
-    Records the CAN timeout at every enable so the dry run can check it."""
+    """Pretend motor. stale: late frame after stop. kt None: no reply."""
 
-    def __init__(self, sp, motor_id=0x7F, vbus=48.1, stale=False):
+    def __init__(self, sp, motor_id=0x7F, vbus=48.1, stale=False, kt=0.0):
         self.sp, self.id, self.vbus, self.stale = sp, motor_id, vbus, stale
+        self.kt = kt
         self.angle, self.vel, self.tau = 0.123, 0.0, 0.0
         self.enabled = False
         self.out = b""
@@ -153,13 +136,14 @@ class FakeMotor:
         self.t = time.monotonic()
         self.timeout = 0
         self.timeout_at_enable = []
+        self.limit_cur = None
 
     def write(self, b):
         sp = self.sp
         can_id, d = at_decode(b)
         typ, mid = (can_id >> 24) & 0x1F, can_id & 0xFF
         if mid != self.id:
-            if typ == T_GET_ID and mid == 5:   # stray frame, tests the scan filter
+            if typ == T_GET_ID and mid == 5:   # stray frame for the scan filter
                 self._reply((T_FEEDBACK << 24) | (0x33 << 8) | HOST_ID, b"\0" * 8)
             return
         self._step()
@@ -183,16 +167,20 @@ class FakeMotor:
             self._fb()
         elif typ == T_READ:
             idx = struct.unpack("<H", d[0:2])[0]
+            if idx == sp.kt_param and self.kt is None:
+                return   # a motor that does not answer this read
             if idx == P_CAN_TIMEOUT:
                 val = struct.pack("<I", self.timeout)
             else:
-                val = struct.pack("<f", {P_VBUS: self.vbus,
-                                         P_MECH_POS: self.angle}.get(idx, 0.0))
+                val = struct.pack("<f", {P_VBUS: self.vbus, P_MECH_POS: self.angle,
+                                         sp.kt_param: self.kt}.get(idx, 0.0))
             self._reply((T_READ << 24) | (self.id << 8) | HOST_ID, d[0:4] + val)
         elif typ == T_WRITE:
             idx = struct.unpack("<H", d[0:2])[0]
             if idx == P_CAN_TIMEOUT:
                 self.timeout = struct.unpack("<I", d[4:8])[0]
+            elif idx == P_LIMIT_CUR:
+                self.limit_cur = struct.unpack("<f", d[4:8])[0]
             self._fb()
 
     def _step(self):
@@ -201,7 +189,7 @@ class FakeMotor:
         if self.enabled:
             a, v, kp, kd, tff = self.cmd
             self.tau = kp * (a - self.angle) + kd * (v - self.vel) + tff
-            if self.angle > 0.35 and self.tau > 0:   # lever resting on scale
+            if self.angle > 0.35 and self.tau > 0:   # lever on scale
                 self.vel = 0.0
             else:
                 self.vel += (self.tau - 0.5 * self.vel) / 0.05 * dt
@@ -245,7 +233,6 @@ class Bus:
         self.port.write(at_encode(can_id, data))
 
     def recv(self):
-        """One whole frame, resyncing on 'AT'. None on timeout."""
         buf = b""
         end = time.monotonic() + REPLY_TIMEOUT_S
         while time.monotonic() < end:
@@ -303,6 +290,19 @@ class Motor:
             raise Stop("read reply for wrong index")
         return struct.unpack(fmt, d[4:4 + struct.calcsize(fmt)])[0]
 
+    def try_read_param(self, idx):
+        """Soft read: no reply or refusal gives None. Waits and clears so a
+        late answer is not taken for the next reply."""
+        self.bus.clear()
+        try:
+            v = self.read_param(idx)
+        except Stop as e:
+            log("read of 0x%04X not answered (%s): unknown" % (idx, e))
+            v = None
+        time.sleep(REPLY_TIMEOUT_S)
+        self.bus.clear()
+        return v
+
     def write_param(self, idx, value, fmt="<f"):
         payload = struct.pack(fmt, value).ljust(4, b"\x00")
         self.bus.send(self._cid(T_WRITE), struct.pack("<HH", idx, 0) + payload)
@@ -324,7 +324,7 @@ class Motor:
         return v
 
     def enable(self):
-        """Arm the CAN timeout, then enable at once. Nothing waits between."""
+        # Arm the CAN timeout, then enable at once.
         self.set_timeout(CAN_TIMEOUT_COUNTS)
         self.bus.clear()
         self.bus.send(self._cid(T_ENABLE))
@@ -334,10 +334,10 @@ class Motor:
         return s
 
     def stop(self):
-        """Disable. Returns only if a reply reports mode 0 (reset)."""
+        # Returns only if a reply reports mode 0 (reset).
         self.bus.clear()
         self.bus.send(self._cid(T_STOP), b"\x00" * 8)
-        for _ in range(5):   # skip late frames from before the stop
+        for _ in range(5):   # skip late frames
             s = self.feedback()
             if s["mode"] == MODE_RESET:
                 return s
@@ -345,7 +345,7 @@ class Motor:
 
     def control(self, angle, vel, kp, kd, tau, origin):
         sp = self.sp
-        # Refuse anything outside the hard limits; never clip silently.
+        # Refuse anything outside the hard limits; never clip.
         if abs(angle - origin) > sp.angle_limit + 1e-9:
             raise Stop("refused angle %.3f rad (limit +-%.2f from start)"
                        % (angle - origin, sp.angle_limit))
@@ -376,6 +376,26 @@ class Motor:
         return v
 
 
+def current_fence(m, sp):
+    """Lowered only if the motor's torque constant agrees with the manual."""
+    if not sp.kt_param:
+        return sp.current_limit
+    kt = m.try_read_param(sp.kt_param)
+    if kt is None or not math.isfinite(kt) or kt <= 0:
+        log("torque constant 0x%04X unknown (%r): current fence stays %.1f A"
+            % (sp.kt_param, kt, sp.current_limit))
+        return sp.current_limit
+    off = kt / sp.kt_expected - 1.0
+    if abs(off) <= sp.kt_tol:
+        log("torque constant %.4f N m/A agrees with %.2f (%+.0f%%): fence %.1f A"
+            % (kt, sp.kt_expected, off * 100, sp.current_limit_kt_ok))
+        return sp.current_limit_kt_ok
+    log("torque constant %.4f N m/A is %+.0f%% from the manual's %.2f: fence "
+        "stays %.1f A. Report this reading before any further test."
+        % (kt, off * 100, sp.kt_expected, sp.current_limit))
+    return sp.current_limit
+
+
 def confirm(question):
     try:
         ans = input(question + " Type yes to go on: ").strip().lower()
@@ -387,8 +407,6 @@ def confirm(question):
 
 
 def check_scale(text, expected_g):
-    """Typed scale reading against the expected grams. Stops if it is not a
-    number or is off by more than SCALE_TOL of expected plus SCALE_SLACK_G."""
     try:
         g = float(text)
     except ValueError:
@@ -412,7 +430,6 @@ def fmt(s):
 
 
 def scan(bus):
-    """Type 0 to every id; count only a type 0 reply naming that id."""
     found = []
     for mid in range(1, 128):
         bus.clear()
@@ -430,7 +447,6 @@ def scan(bus):
 
 
 def stop_and_disarm(m):
-    """Disable, then switch the CAN timeout off before anyone is asked anything."""
     s = m.stop()
     log("stopped: " + fmt(s))
     m.set_timeout(CAN_TIMEOUT_OFF)
@@ -456,12 +472,15 @@ def test(args, sp, port):
         log("stop (disabled): " + fmt(m.stop()))
         log("bus voltage %.2f V" % m.read_param(P_VBUS))
         log("mechanical position %.4f rad" % m.read_param(P_MECH_POS))
+        fence = current_fence(m, sp)
         # MIT mode and the motor's own limits, while disabled.
         m.write_param(P_RUN_MODE, 0, "<b")
         m.write_param(P_LIMIT_TORQUE, sp.torque_limit)
-        m.write_param(P_LIMIT_CUR, sp.current_limit)
+        m.write_param(P_LIMIT_CUR, fence)
         log("wrote run_mode 0, limit_torque %.1f N m, limit_cur %.1f A"
-            % (sp.torque_limit, sp.current_limit))
+            % (sp.torque_limit, fence))
+        if not args.real:
+            log("dry run check: limit_cur the pretend motor holds %r A" % port.limit_cur)
         m.set_timeout(CAN_TIMEOUT_OFF)
 
         # ---- Move test ----
@@ -490,11 +509,10 @@ def test(args, sp, port):
         stop_and_disarm(m)
 
         # ---- Torque test ----
-        log("TORQUE TEST: the motor will push the lever in the SAME direction "
-            "as the first move (+). Put the scale on that side of the lever.")
-        log("Each torque is held 6 s. Read the scale during the hold and "
-            "remember it; you type it after the motor is disabled. A reading "
-            "far from the expected grams stops the test before the next torque.")
+        log("TORQUE TEST: the motor pushes the lever the SAME way as the "
+            "first move (+). Put the scale on that side.")
+        log("Each torque is held 6 s. Read the scale during the hold; type it "
+            "after the motor is disabled. A reading far off stops the test.")
         readings = []
         for tau in sp.hold_torques:
             confirm("Lever end on the scale on the + side, scale zeroed, hands "
@@ -523,7 +541,7 @@ def test(args, sp, port):
                 except EOFError:
                     text = ""
             else:
-                # Dry run: a pretend reading, off by --fake-scale, to try the check.
+                # Dry run: pretend reading, off by --fake-scale.
                 text = "%.1f" % (expected_g * args.fake_scale)
             log("scale typed %r at %.1f N m commanded" % (text, tau))
             g = check_scale(text, expected_g)
@@ -543,18 +561,17 @@ def test(args, sp, port):
 
 
 def main(sp, log_prefix):
-    """Command line shared by every RobStride bench test."""
     import argparse
     global LOG
     p = argparse.ArgumentParser()
-    p.add_argument("--real", action="store_true", help="talk to the adapter")
+    p.add_argument("--real", action="store_true")
     p.add_argument("--port", default="/dev/ttyUSB0")
     p.add_argument("--lever", type=float, default=0.20, help="lever arm, m")
-    p.add_argument("--log", default=None, help="default: by date and time")
-    p.add_argument("--fake-vbus", type=float, default=48.1, help="dry run only")
-    p.add_argument("--fake-stale", action="store_true", help="dry run only")
-    p.add_argument("--fake-scale", type=float, default=1.0,
-                   help="dry run only: pretend scale reads this times expected")
+    p.add_argument("--log", default=None)
+    p.add_argument("--fake-vbus", type=float, default=48.1)
+    p.add_argument("--fake-stale", action="store_true")
+    p.add_argument("--fake-scale", type=float, default=1.0)  # dry run
+    p.add_argument("--fake-kt", default="0")  # dry run; none = no reply
     args = p.parse_args()
     name = args.log or time.strftime(log_prefix + "_%Y%m%d_%H%M%S.log")
     LOG = open(name, "a")
@@ -565,7 +582,8 @@ def main(sp, log_prefix):
             # 921600 baud is from open projects, not from the maker.
             port = serial.Serial(args.port, 921600, timeout=0.01)
         else:
-            port = FakeMotor(sp, vbus=args.fake_vbus, stale=args.fake_stale)
+            kt = None if args.fake_kt.lower() == "none" else float(args.fake_kt)
+            port = FakeMotor(sp, vbus=args.fake_vbus, stale=args.fake_stale, kt=kt)
         test(args, sp, port)
         log("RESULT: finished")
     except Stop as e:
