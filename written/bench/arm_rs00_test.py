@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 2.
+"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 4.
 
 Same steps as the knee and hip tests: find the motor, read its state, check
 the bus voltage, enable with the CAN timeout armed, turn slowly +0.3 rad and
@@ -23,11 +23,16 @@ RUN
 SOURCE: RobStride RS00 user manual (github.com/RobStride/Product_Information,
 CAN2.0/RS00/RS00User Manual260713.pdf). Frame ranges: position +-12.57 rad,
 speed +-33 rad/s, torque +-14 N m, Kp 0..500, Kd 0..5. Current command
-+-16 A; limit_cur parameter 23 A.
++-16 A. Torque constant 1.48 N m per A rms. Its parameter table also lists
+rated current 8 A and a current limit of 27 A.
 OPEN: the manual's limit_torque parameter reads 17 N m, above the 14 N m
 frame scale. Not used here: the test never asks for more than 1.5 N m.
-OPEN: the torque constant is not taken from the manual here. See the
-comment on current_limit for what that leaves.
+OPEN: the manual does not say whether 1.48 N m/A is at the motor or at the
+output shaft. It is taken here as at the output, because 14 N m / 1.48 is
+about 9.5 A, inside the 16 A range. The motor also lists the constant as a
+readable parameter, 0x3047. This version does not read it: the shared
+program has no read for that parameter range yet, and I have not checked
+how the manual asks for it. Adding that read is the next change.
 OPEN: the feedback temperature scaling is taken as the RS03's
 (value / 10 = deg C). It moves nothing; a wrong reading would show at once.
 """
@@ -46,12 +51,12 @@ RS00 = Spec(
     kp_limit=10.0,       # 2% of the Kp scale.
     kd_limit=1.0,        # 20% of the Kd scale, which is only 0..5 here.
     hold_kd=1.0,         # slipped lever at 1 N m settles near 1 rad/s.
-    # Second fence. The torque constant is unknown to me, so how much current
-    # 1.5 N m takes is not known. If the 14 N m torque scale and the 16 A
-    # current range were the same limit, 1.5 N m would be about 1.7 A, a
-    # little over half this fence. That is an assumption, not a figure from
-    # the manual. Either way the fence errs safe: if it is too low the motor
-    # gives less torque, the scale reads low and the shared program stops.
+    # Second fence, behind the 1.5 N m torque limit, which is the first.
+    # With the manual's 1.48 N m per A rms taken at the output, 1.5 N m
+    # needs about 1.0 A and 3 A allows about 4.4 N m. If the constant were
+    # at the motor side, before the 10:1 gear, 3 A could allow far more
+    # torque at the output, and this fence would protect almost nothing.
+    # Then only the torque limit holds. Reading 0x3047 will settle it.
     current_limit=3.0,
     hold_torques=(0.25, 0.5, 1.0),
     # Bus voltage. Fixed 48 V supply, so a reading far from 48 is wrong.
