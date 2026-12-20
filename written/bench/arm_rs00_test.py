@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 1.
+"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 2.
 
 Same steps as the knee and hip tests: find the motor, read its state, check
 the bus voltage, enable with the CAN timeout armed, turn slowly +0.3 rad and
@@ -26,8 +26,8 @@ speed +-33 rad/s, torque +-14 N m, Kp 0..500, Kd 0..5. Current command
 +-16 A; limit_cur parameter 23 A.
 OPEN: the manual's limit_torque parameter reads 17 N m, above the 14 N m
 frame scale. Not used here: the test never asks for more than 1.5 N m.
-OPEN: the torque constant is not taken from the manual here, so the current
-fence below is set by the current command range, not from torque.
+OPEN: the torque constant is not taken from the manual here. See the
+comment on current_limit for what that leaves.
 OPEN: the feedback temperature scaling is taken as the RS03's
 (value / 10 = deg C). It moves nothing; a wrong reading would show at once.
 """
@@ -46,7 +46,13 @@ RS00 = Spec(
     kp_limit=10.0,       # 2% of the Kp scale.
     kd_limit=1.0,        # 20% of the Kd scale, which is only 0..5 here.
     hold_kd=1.0,         # slipped lever at 1 N m settles near 1 rad/s.
-    current_limit=3.0,   # second fence; a 1.5 N m test needs far less.
+    # Second fence. The torque constant is unknown to me, so how much current
+    # 1.5 N m takes is not known. If the 14 N m torque scale and the 16 A
+    # current range were the same limit, 1.5 N m would be about 1.7 A, a
+    # little over half this fence. That is an assumption, not a figure from
+    # the manual. Either way the fence errs safe: if it is too low the motor
+    # gives less torque, the scale reads low and the shared program stops.
+    current_limit=3.0,
     hold_torques=(0.25, 0.5, 1.0),
     # Bus voltage. Fixed 48 V supply, so a reading far from 48 is wrong.
     vbus_enable_min=42.0, vbus_enable_max=52.0,
