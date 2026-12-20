@@ -164,7 +164,7 @@ class OnX(unittest.TestCase):
         self.assertEqual((said, failed), (f"Posted. Its id is {x.posts()[0]['x_id']}.", False))
         said, failed = rnd.run(type("Call", (), {"name": "post", "input": {"text": "Buy $SOL now.", "why": "no"}})())
         self.assertEqual((said, failed), ("$SOL is a ticker you may not write.", True))
-        snap = {"sol": 1.0, "sol_usd": 60.0, "body_sol": 0.8, "owed_sol": 0.2, "rewards_sol": 1.0, "token": "", "next": None}
+        snap = {"sol": 1.0, "usdc": 0.0, "sol_usd": 60.0, "body_sol": 0.8, "body_usd": 48.0, "owed_sol": 0.2, "rewards_sol": 1.0, "token": "", "next": None}
         told = mind.brief(self.r, snap, [], can={"post"})
         self.assertIn(f"X. You post as @instarbuilds, yourself, in public. {x.today()} of 8 posts used today.", told)
         self.assertIn('"The power board is ordered."', told)

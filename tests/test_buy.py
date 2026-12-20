@@ -249,7 +249,7 @@ class TheMindBuys(unittest.TestCase):
         self.asked, self.ends = [], {"outcome": "ordered", "said": "Ordered.", "total": 132.99, "delivery": 18.0, "order": "IN-1042", "tx": "5igOfThePayment", "sent": "135.65 USDC", "spent": 0.21, "why": ""}
         buy.order = lambda *a, **k: (self.asked.append((a, k)), dict(self.ends))[1]
         self.r = mind.blank()
-        self.round = mind.Round(self.r, {"body_sol": 5.0, "sol_usd": 60.0, "next": None})
+        self.round = mind.Round(self.r, {"body_usd": 300.0, "sol_usd": 60.0, "next": None})
         self.round.seen = {mind.page(self.PAGE), ("unknownshop.example", "/p/1")}
 
     def tearDown(self):
@@ -292,7 +292,7 @@ class TheMindBuys(unittest.TestCase):
             ({"source_url": "https://www.motorshop.example/products/hip"}, "You have not opened"),
             ({"source_url": "https://unknownshop.example/p/1"}, "You do not buy from unknownshop.example by yourself. Ask Lamport for it."),
             ({"unit_price_usd": 690.0}, "One order may cost $700 at most."),
-            ({"unit_price_usd": 114.99, "quantity": 3}, "Your share of the wallet is 5.000 SOL, about $300.00. This needs $431.21 with room for delivery."),
+            ({"unit_price_usd": 114.99, "quantity": 3}, "Your share of the wallet is $300.00. This needs $431.21 with room for delivery."),
             ({"quantity": 0}, "quantity must be a number from 1 to 8"),
         ):
             said, failed = self.run_buy(**given)
@@ -300,7 +300,7 @@ class TheMindBuys(unittest.TestCase):
         self.assertEqual((self.asked, self.r["asks"]), ([], []))
 
     def test_it_is_told_where_it_can_buy_only_while_it_can(self):
-        snap = {"sol": 6.0, "sol_usd": 60.0, "body_sol": 5.0, "owed_sol": 1.0, "rewards_sol": 6.0, "token": "", "next": None}
+        snap = {"sol": 6.0, "usdc": 0.0, "sol_usd": 60.0, "body_sol": 5.0, "body_usd": 300.0, "owed_sol": 1.0, "rewards_sol": 6.0, "token": "", "next": None}
         self.assertIn("BUYING. You can buy by yourself at: motorshop.example. One order may cost $700 with delivery, one day $1,500, and $0.00 has been paid today.", mind.brief(self.r, snap, [], can={"buy"}))
         self.assertNotIn("BUYING.", mind.brief(self.r, snap, []))
 

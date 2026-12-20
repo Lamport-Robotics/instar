@@ -417,15 +417,16 @@ class Round:
         want = self.snap.get("next")
         if not want:
             raise Refused("Nothing on your list has a price yet.")
-        if self.snap["body_sol"] < want["price_sol"]:
-            raise Refused(f"Your share of the wallet is {self.snap['body_sol']:.3f} SOL and {want['part']} costs {want['price_sol']:.3f} SOL.")
+        have = self.snap.get("body_usd")
+        if have is not None and have < want["price_usd"]:
+            raise Refused(f"Your share of the wallet is ${have:,.2f} and {want['part']} costs ${want['price_usd']:,.2f}.")
         return self._ask(f"Buy: {want['part']}", kind="purchase", part=want["part"], price_sol=want["price_sol"], why=why)
 
     def ask_for_tool(self, name, price_usd, source_url, why):
         self._opened(source_url)
-        usd = self.snap.get("sol_usd")
-        if usd and self.snap["body_sol"] * usd < price_usd:
-            raise Refused(f"Your share of the wallet is {self.snap['body_sol']:.3f} SOL and {name} costs ${price_usd:,.2f}.")
+        have = self.snap.get("body_usd")
+        if have is not None and have < price_usd:
+            raise Refused(f"Your share of the wallet is ${have:,.2f} and {name} costs ${price_usd:,.2f}.")
         return self._ask(f"Buy: {name}", kind="purchase", part=name, bench=True, price_usd=price_usd, source_url=source_url, why=why)
 
     def write_code(self, path, content, why):
@@ -491,14 +492,14 @@ class Round:
         host, quantity = buying.site(source_url), int(quantity)
         if host not in buying.shops(self.r):
             raise Refused(f"You do not buy from {host} by yourself. Ask Lamport for it.")
-        goods, usd = round(unit_price_usd * quantity, 2), self.snap.get("sol_usd")
+        goods, have = round(unit_price_usd * quantity, 2), self.snap.get("body_usd")
         room = goods * (1 + config.BUY_OVER)  # delivery and tax come on top of the price
-        if not usd:
+        if have is None:
             raise Refused("The dollar price of SOL could not be read just now. Nothing is bought without it.")
         if goods > config.BUY_MAX_USD / (1 + config.CARD_MARGIN):
             raise Refused(f"One order may cost ${config.BUY_MAX_USD:,.0f} at most. Ask Lamport for this one.")
-        if self.snap["body_sol"] * usd < room:
-            raise Refused(f"Your share of the wallet is {self.snap['body_sol']:.3f} SOL, about ${self.snap['body_sol'] * usd:,.2f}. This needs ${room:,.2f} with room for delivery.")
+        if have < room:
+            raise Refused(f"Your share of the wallet is ${have:,.2f}. This needs ${room:,.2f} with room for delivery.")
         what = f"Buy: {name}"
         if any(a["what"] == what and a["state"] == "ordered" and a["at"][:10] == now()[:10] for a in self.r["asks"]):
             raise Refused("You ordered exactly that today. If you need more of it, give the next one a name of its own.")
@@ -590,8 +591,10 @@ def brief(record, snap, unread, mode="work", letters=None, can=()):
     picks = record["picks"]
     last = record.get("last_at")
     lines = [f"You are picking your work back up. It is {now()[:16].replace('T', ' ')} UTC." + (f" You last stopped at {last[:16].replace('T', ' ')}." if last else " This is the first time you have ever been switched on."), "", "WALLET, read from the chain just now"]
-    lines.append(f"- balance: {snap['sol']:.4f} SOL. One SOL is ${snap['sol_usd']:.2f} (Coinbase spot)." if snap["sol_usd"] else f"- balance: {snap['sol']:.4f} SOL. The dollar price of SOL could not be read just now.")
-    lines.append(f"- yours for the body: {snap['body_sol']:.4f} SOL. Owed to the $LAMPORT buyback: {snap['owed_sol']:.4f} SOL. Creator rewards to date: {snap['rewards_sol']:.4f} SOL.")
+    lines.append(f"- balance: {snap['sol']:.4f} SOL and {snap['usdc']:,.2f} USDC. " + (f"One SOL is ${snap['sol_usd']:.2f} (Coinbase spot)." if snap["sol_usd"] else "The dollar price of SOL could not be read just now."))
+    if snap["body_usd"] is not None:
+        lines.append(f"- yours for the body: ${snap['body_usd']:,.2f}. That is the USDC and the SOL at that price, less what is owed to the buyback.")
+    lines.append(f"- owed to the $LAMPORT buyback: {snap['owed_sol']:.4f} SOL. Creator rewards to date: {snap['rewards_sol']:.4f} SOL.")
     lines.append(f"- your token: {snap['token'] or 'not open yet, so there are no rewards yet'}")
     lines += ["", "BODY SO FAR", f"- height: {record['height_m'] or 'not chosen'}"]
     for j in body.JOINTS:
@@ -604,7 +607,7 @@ def brief(record, snap, unread, mode="work", letters=None, can=()):
         lo = record["loads"]
         lines.append(f"- last load check ({lo['at'][:10]}, {lo['mass_kg']} kg): " + "; ".join(f"{r['joint']} {r['need_nm']} N m" + (f" = {round(r['used'] * 100)}% of peak" if r["used"] else "") for r in lo["rows"]))
     if snap.get("next"):
-        lines.append(f"- saving for: {snap['next']['part']}, {snap['next']['price_sol']:.3f} SOL")
+        lines.append(f"- saving for: {snap['next']['part']}, ${snap['next']['price_usd']:,.2f}")
     lines += ["", "THINGS YOU ASKED LAMPORT FOR"] + ([f"- {a['what']} ({a['state']}, {a['at'][:10]})" + (f": {a['result']}" if a.get("result") else "") for a in record["asks"][:8]] or ["- nothing yet"])
     lines += ["", "CODE YOU HAVE WRITTEN. read_code gives you a file whole."] + ([f"- {f['path']}: {f['lines']} lines, version {f['n']}, changed {f['at'][:16].replace('T', ' ')}. {f['why']}" for f in written.listing()] or ["- none yet"])
     if record.get("reviews"):
@@ -636,14 +639,14 @@ def brief(record, snap, unread, mode="work", letters=None, can=()):
 
 def snapshot(record):
     """The wallet as the mind and the page should see it right now."""
-    sol = wallet.balance(config.WALLET)
+    sol, usdc = wallet.balance(config.WALLET), wallet.usdc(config.WALLET)
     rows = store.load("ledger", {}).get("rows", [])  # kept fresh by the web server
     rewards = wallet.earned(config.WALLET, config.MINT)
     usd = wallet.sol_usd()
     wish = body.priced(record, usd, now()[:10])
-    view = wallet.view(config.WALLET, rows, sol, rewards, wish)
+    view = wallet.view(config.WALLET, rows, sol, usdc, usd, rewards, wish)
     store.save("rate", {"usd": usd, "at": now(), "source": wallet.RATE})
-    return {"sol": sol, "sol_usd": usd, "body_sol": view["body_sol"], "owed_sol": view["buyback_owed_sol"], "rewards_sol": view["rewards_sol"] or 0.0, "token": config.MINT, "next": view["next"]}
+    return {"sol": sol, "usdc": usdc, "sol_usd": usd, "body_sol": view["body_sol"], "body_usd": view["body_usd"], "owed_sol": view["buyback_owed_sol"], "rewards_sol": view["rewards_sol"] or 0.0, "token": config.MINT, "next": view["next"]}
 
 
 def think(client, record, snap, held, mode="work", log=print, letters=None, can=()):
