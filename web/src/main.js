@@ -18,6 +18,7 @@ let picked = null; // the file open on the code page
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const sol = (n) => Number(n || 0).toFixed(3);
+const usd = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (have, price) => (price > 0 ? Math.min(100, Math.round((100 * (have || 0)) / price)) : 0);
 const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -95,6 +96,7 @@ const views = {
       <section class="hero" data-r="hero">
         <aside class="boot">
           <div style="--d:.1s"><b data-scr>${sol(s.wallet.sol)}</b><span>SOL in its wallet</span></div>
+          <div style="--d:.15s"><b data-scr>${usd(s.wallet.usdc)}</b><span>USDC in its wallet</span></div>
           <div style="--d:.2s"><b data-scr>${b.owned}/${b.parts}</b><span>Parts of its body owned</span></div>
           <div style="--d:.3s"><b data-scr>${s.journal.length}</b><span>Thoughts written down</span></div>
           <div style="--d:.4s"><b data-scr>${s.wallet.split.body}%</b><span>Of what it earns goes to its body</span></div>
@@ -111,7 +113,7 @@ const views = {
           <div class="win fade" style="--d:.2s">
             <header><h3>${b.parts ? `Body ${esc(s.body.version)}` : 'No body yet'}</h3><span class="chip">${b.owned} / ${b.parts} owned</span></header>
             ${fig('main')}
-            <div class="row"><span>Saving for</span><span>${n ? `${esc(n.part)} ${cells(20, Math.round(pct(n.have_sol, n.price_sol) / 5))} ${pct(n.have_sol, n.price_sol)}%` : 'Nothing yet'}</span></div>
+            <div class="row"><span>Saving for</span><span>${n ? `${esc(n.part)} ${cells(20, Math.round(pct(n.have_usd, n.price_usd) / 5))} ${pct(n.have_usd, n.price_usd)}%` : 'Nothing yet'}</span></div>
             <dl class="quad">
               <div><dt>Height</dt><dd>${or(b.height_m, ' m')}</dd></div>
               <div><dt>Mass</dt><dd>${or(b.mass_kg, ' kg')}</dd></div>
@@ -321,13 +323,14 @@ const views = {
       const wish = (x) => `
         <li${about(x.parts)}>
           <div><b>${esc(x.part)}</b><span>${esc(x.detail)}</span></div>
-          <span>${x.price_sol == null ? 'No price yet' : `${sol(x.have_sol)} / ${sol(x.price_sol)}`}</span>
+          <span>${x.price_usd == null ? 'No price yet' : `$${usd(x.have_usd)} / $${usd(x.price_usd)}`}</span>
           <em class="chip ${x.status === 'saving' ? '' : 'q'}">${STATUS[x.status] || esc(x.status)}</em>
           ${sources(x.sources || [x.source])}
         </li>`;
-      const led = (l) => `<tr class="${l.dir}"><td>${day(l.at)}</td><td>${esc(l.what)}</td><td>${l.dir === 'in' ? '+' : '−'}${sol(l.sol)}</td><td>${l.tx ? `<a class="more" href="https://solscan.io/tx/${esc(l.tx)}" target="_blank" rel="noopener">tx</a>` : ''}</td></tr>`;
+      const paid = (l) => (/^Paid: .*, ([\d,]+) USDC$/.exec(l.what) || [])[1]; // dollars sent on: the SOL on that row is only the network fee
+      const led = (l) => `<tr class="${l.dir}"><td>${day(l.at)}</td><td>${esc(l.what)}</td><td>${paid(l) ? `−${paid(l)} USDC` : `${l.dir === 'in' ? '+' : '−'}${sol(l.sol)} SOL`}</td><td>${l.tx ? `<a class="more" href="https://solscan.io/tx/${esc(l.tx)}" target="_blank" rel="noopener">tx</a>` : ''}</td></tr>`;
       return `
-      <section class="head in"><h1>${lines(`<span data-live="sol">${sol(w.sol)}</span> SOL in the wallet`, n ? `${sol(n.price_sol - n.have_sol)} to go for the ${esc(n.part.toLowerCase())}` : 'Nothing chosen to buy yet')}</h1><p class="fade">This is all the money Instar has. Every payment in and out is listed below with its transaction.</p></section>
+      <section class="head in"><h1>${lines(`<span data-live="sol">${sol(w.sol)}</span> SOL and <span data-live="usdc">${usd(w.usdc)}</span> USDC`, n ? `$${usd(n.price_usd - n.have_usd)} to go for the ${esc(n.part.toLowerCase())}` : 'Nothing chosen to buy yet')}</h1><p class="fade">This is all the money Instar has. Rewards arrive in SOL. The price of SOL moves and the price of a motor does not, so SOL is swapped into USDC and the wallet holds both. Every payment in and out is listed below with its transaction.</p></section>
       <section class="bento" data-r="bento">
         <div class="cell nol s5"><span class="label">Rewards by day, SOL</span><div class="bars">${days.map(bar).join('')}</div></div>
         <div class="cell s3">
@@ -341,13 +344,13 @@ const views = {
           <div class="ticket">
             <div>
               <span class="up">From the wallet, to the body</span>
-              <div class="route"><span>${sol(n ? n.have_sol : 0)}</span><i></i><em></em><i></i><span>${sol(n ? n.price_sol : 0)}</span></div>
+              <div class="route"><span>$${usd(n ? n.have_usd : 0)}</span><i></i><em></em><i></i><span>$${usd(n ? n.price_usd : 0)}</span></div>
               <b style="font-weight:400">${n ? esc(n.part) : 'Nothing yet'}</b>
             </div>
             <div class="stub">
-              <div><span class="up">Paid for</span>${n ? pct(n.have_sol, n.price_sol) : 0}%</div>
-              <div><span class="up">To go</span>${sol(n ? n.price_sol - n.have_sol : 0)} SOL</div>
-              <div><span class="up">Progress</span>${cells(14, n ? Math.round((pct(n.have_sol, n.price_sol) * 14) / 100) : 0)}</div>
+              <div><span class="up">Paid for</span>${n ? pct(n.have_usd, n.price_usd) : 0}%</div>
+              <div><span class="up">To go</span>$${usd(n ? n.price_usd - n.have_usd : 0)}</div>
+              <div><span class="up">Progress</span>${cells(14, n ? Math.round((pct(n.have_usd, n.price_usd) * 14) / 100) : 0)}</div>
             </div>
           </div>
         </div>
@@ -356,7 +359,7 @@ const views = {
         <div class="cell nol s12">
           <span class="label">Every payment</span>
           <p class="addr">${w.address ? `Wallet <a class="more" href="https://solscan.io/account/${esc(w.address)}" target="_blank" rel="noopener">${esc(w.address)}</a>` : 'The wallet address appears here when the token is live.'}</p>
-          ${w.rate && w.rate.usd ? `<p class="addr">Prices in SOL use $${w.rate.usd} for one SOL, read from <a class="more" href="${esc(w.rate.source)}" target="_blank" rel="noopener">Coinbase</a> at ${clock(w.rate.at)} UTC.</p>` : ''}
+          ${w.rate && w.rate.usd ? `<p class="addr">SOL is counted at $${w.rate.usd} for one SOL, read from <a class="more" href="${esc(w.rate.source)}" target="_blank" rel="noopener">Coinbase</a> at ${clock(w.rate.at)} UTC.</p>` : ''}
           <p class="addr">${w.token ? `Token <a class="more" href="https://pump.fun/coin/${esc(w.token)}" target="_blank" rel="noopener">${esc(w.token)}</a>` : 'The token is not open yet.'}</p>
           ${(w.payees || []).length ? `<p class="addr">It may pay only: ${w.payees.map((p) => `${esc(p.name)} <a class="more" href="https://solscan.io/account/${esc(p.address)}" target="_blank" rel="noopener">${esc(p.address)}</a>`).join(', ')}</p>` : ''}
           ${w.ledger.length ? `<table class="ledger"><tbody>${w.ledger.map(led).join('')}</tbody></table>` : none('No payments yet.')}
@@ -497,11 +500,12 @@ function tape(s) {
   const n = s.wallet.next;
   const items = [
     ['Wallet', `${sol(s.wallet.sol)} SOL`],
+    ['Dollars', `${usd(s.wallet.usdc)} USDC`],
     ['Rewards to date', `${sol(s.wallet.rewards_sol)} SOL`],
     ['Stage', `Instar ${s.stage.n}`],
     ['Body', s.body.parts.length ? `v${s.body.version}` : 'None yet'],
     ['Parts owned', `${b.owned}/${b.parts}`],
-    ['Saving for', n ? `${n.part} ${pct(n.have_sol, n.price_sol)}%` : 'Nothing yet'],
+    ['Saving for', n ? `${n.part} ${pct(n.have_usd, n.price_usd)}%` : 'Nothing yet'],
     ['Training', (((s.training || {}).skills || []).find((k) => k.state === 'training' || k.state === 'asked') || { name: 'Nothing yet' }).name],
     ['Token', s.wallet.token ? 'live on pump.fun' : 'not open yet'],
     ['Last thought', s.journal.length ? ago(s.journal[0].at) : 'None yet'],
@@ -523,6 +527,7 @@ function live() {
   if (!state) return;
   tape(state);
   document.querySelectorAll('[data-live="sol"]').forEach((el) => el.textContent !== sol(state.wallet.sol) && (el.textContent = sol(state.wallet.sol)));
+  document.querySelectorAll('[data-live="usdc"]').forEach((el) => el.textContent !== usd(state.wallet.usdc) && (el.textContent = usd(state.wallet.usdc)));
   const note = document.getElementById('note');
   const said = state.mind === 'thinking' ? 'Thinking now' : '';
   note.hidden = !said;
