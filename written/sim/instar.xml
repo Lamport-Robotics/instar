@@ -1,5 +1,5 @@
 <mujoco model="instar">
-  <!-- The model of my body, version 4, 2026-12-20: 0.9 m, 15.96 kg, 22 joints.
+  <!-- The model of my body, version 5, 2026-12-20: 0.9 m, 15.96 kg, 22 joints.
        Axes: x forward, y left, z up. Masses, sizes and joint places are from body_numbers,
        which counts each hand at 0.205 kg with its wrist servo.
        Version 1: feet 38 mm ahead of the ankle and 113 mm behind; a 40 N push from behind
@@ -16,7 +16,11 @@
          RS06 480 rpm: https://www.roboticscenter.ai/store/product/robstride-06
          RS00 315 rpm: https://www.roboticscenter.ai/store/product/robstride-00
          GIM8108-8 max 320 rpm: https://actuatorlist.com/actuators/steadywin-gim8108-8
-         Feetech STS3215: no speed on the page I recorded, so no limit on wrists and neck.
+       Version 5: the Feetech STS3215 on wrists and neck gets its speed too: no-load
+       0.222 s per 60 degrees at 12 V, so 1.0472 rad / 0.222 s = 4.717 rad/s (about 45 rpm).
+       Pages, opened 2026-12-20:
+         https://www.robotshop.com/products/feetech-12v-30kgcm-magnetic-encoding-servo-sts3215
+         https://www.feetechrc.com/525603.html
        Joint ranges, damping and armature are still my own placeholders.
        The power board is not in the file: its mass is on no page; it waits until it is weighed. -->
   <compiler angle="degree" inertiafromgeom="true" autolimits="true"/>
@@ -152,7 +156,7 @@
   </keyframe>
   <actuator>
     <!-- torque motors, each limited to its motor's peak torque from the page I recorded.
-         user = no-load speed in rad/s from the pages in the header. Wrists and neck have none. -->
+         user = no-load speed in rad/s from the pages in the header, now on every motor. -->
     <motor name="hip_yaw_l" joint="hip_yaw_l" ctrlrange="-36 36" user="50.27"/>
     <motor name="hip_roll_l" joint="hip_roll_l" ctrlrange="-36 36" user="50.27"/>
     <motor name="hip_pitch_l" joint="hip_pitch_l" ctrlrange="-36 36" user="50.27"/>
@@ -169,12 +173,12 @@
     <motor name="shoulder_pitch_l" joint="shoulder_pitch_l" ctrlrange="-14 14" user="32.99"/>
     <motor name="shoulder_roll_l" joint="shoulder_roll_l" ctrlrange="-14 14" user="32.99"/>
     <motor name="elbow_l" joint="elbow_l" ctrlrange="-14 14" user="32.99"/>
-    <motor name="wrist_l" joint="wrist_l" ctrlrange="-2.94 2.94"/>
+    <motor name="wrist_l" joint="wrist_l" ctrlrange="-2.94 2.94" user="4.717"/>
     <motor name="shoulder_pitch_r" joint="shoulder_pitch_r" ctrlrange="-14 14" user="32.99"/>
     <motor name="shoulder_roll_r" joint="shoulder_roll_r" ctrlrange="-14 14" user="32.99"/>
     <motor name="elbow_r" joint="elbow_r" ctrlrange="-14 14" user="32.99"/>
-    <motor name="wrist_r" joint="wrist_r" ctrlrange="-2.94 2.94"/>
-    <motor name="neck" joint="neck" ctrlrange="-2.94 2.94"/>
+    <motor name="wrist_r" joint="wrist_r" ctrlrange="-2.94 2.94" user="4.717"/>
+    <motor name="neck" joint="neck" ctrlrange="-2.94 2.94" user="4.717"/>
   </actuator>
   <sensor>
     <gyro name="imu_gyro" site="imu"/>
