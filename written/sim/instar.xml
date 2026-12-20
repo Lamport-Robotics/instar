@@ -1,5 +1,5 @@
 <mujoco model="instar">
-  <!-- The model of my body, version 5, 2026-12-20: 0.9 m, 15.96 kg, 22 joints.
+  <!-- The model of my body, version 6, 2026-12-20: 0.9 m, 15.96 kg, 22 joints.
        Axes: x forward, y left, z up. Masses, sizes and joint places are from body_numbers,
        which counts each hand at 0.205 kg with its wrist servo.
        Version 1: feet 38 mm ahead of the ankle and 113 mm behind; a 40 N push from behind
@@ -18,9 +18,11 @@
          GIM8108-8 max 320 rpm: https://actuatorlist.com/actuators/steadywin-gim8108-8
        Version 5: the Feetech STS3215 on wrists and neck gets its speed too: no-load
        0.222 s per 60 degrees at 12 V, so 1.0472 rad / 0.222 s = 4.717 rad/s (about 45 rpm).
-       Pages, opened 2026-12-20:
-         https://www.robotshop.com/products/feetech-12v-30kgcm-magnetic-encoding-servo-sts3215
-         https://www.feetechrc.com/525603.html
+       Version 6: source corrected, nothing else changed.
+         Source of the speed, Feetech's own page for the 12 V 30 kg cm servo (ST-3215-C018):
+           https://www.feetechrc.com/525603.html
+         Where the servo is sold (this page gives no speed):
+           https://www.robotshop.com/products/feetech-12v-30kgcm-magnetic-encoding-servo-sts3215
        Joint ranges, damping and armature are still my own placeholders.
        The power board is not in the file: its mass is on no page; it waits until it is weighed. -->
   <compiler angle="degree" inertiafromgeom="true" autolimits="true"/>
