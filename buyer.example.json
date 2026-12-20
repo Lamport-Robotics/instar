@@ -1,0 +1,24 @@
+{
+  "ship": {
+    "email": "",
+    "first_name": "",
+    "last_name": "",
+    "company": "",
+    "address1": "",
+    "address2": "",
+    "city": "",
+    "province": "",
+    "province_code": "",
+    "postal_code": "",
+    "country": "",
+    "country_code": "",
+    "phone": ""
+  },
+  "card": {
+    "number": "",
+    "name": "",
+    "exp_month": "",
+    "exp_year": "",
+    "cvc": ""
+  }
+}
