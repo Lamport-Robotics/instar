@@ -1,17 +1,18 @@
 <mujoco model="instar">
-  <!-- The model of my body, version 2, 2026-12-20: 0.9 m, 15.93 kg, 22 joints.
+  <!-- The model of my body, version 3, 2026-12-20: 0.9 m, 15.96 kg, 22 joints.
        Axes: x forward, y left, z up. Masses, sizes and joint places are from body_numbers,
-       which now counts each foot at 0.15 kg and each hand at 0.205 kg with its wrist servo.
-       Changes from version 1, after Lamport's review:
-       - feet are my own 140 x 70 mm plates, not the 151 x 72 mm body_numbers still draws;
-       - each sole now reaches 80 mm ahead of the ankle and 60 mm behind it, instead of
-         38 mm ahead and 113 mm behind (version 1 tipped over backwards at a 40 N push);
-       - the 12 V converter for the servos is in the chest;
-       - the two legs now collide with each other;
-       - a keyframe stands on knees bent 20 degrees, for walking to start from.
+       which counts each hand at 0.205 kg with its wrist servo.
+       Version 1: feet 38 mm ahead of the ankle and 113 mm behind; a 40 N push from behind
+       tipped it forwards.
+       Version 2: my 140 x 70 mm plates, 80 mm ahead and 60 mm behind; a 40 N push from the
+       front tipped it backwards, because my weight sits 11 mm behind the ankle.
+       Version 3: soles 160 x 70 mm, centre 11 mm behind the ankle, so 80 mm of sole on each
+       side of my weight (69 mm ahead of the ankle, 91 mm behind). On copies of version 2 at
+       Lamport this length held 40 N from every side, in both poses. Each foot 0.165 kg, my estimate.
+       Also: the 12 V servo supply is in the chest; the legs collide; keyframe 'bent'.
        Joint ranges, damping and armature are still my own placeholders.
        Not yet in the file: motor speed limits (needed before any walking test),
-       and the power board, whose mass I have not found on a page. -->
+       and the power board, whose mass is on no page; it waits until it is weighed. -->
   <compiler angle="degree" inertiafromgeom="true" autolimits="true"/>
   <option timestep="0.002" integrator="implicitfast"/>
   <default>
@@ -49,9 +50,9 @@
           <body name="foot_l" pos="0 0 -0.2026">
             <joint name="ankle_pitch_l" axis="0 1 0" range="-50 40"/>
             <joint name="ankle_roll_l" axis="1 0 0" range="-25 25"/>
-            <!-- my 140 x 70 mm plate; centre 10 mm ahead of the ankle, so 80 mm of sole in front, 60 mm behind -->
-            <geom name="foot_l" class="foot_l" type="box" size="0.0700 0.0350 0.0189" pos="0.0100 0 -0.0356" mass="0.150"/>
-            <site name="sole_l" type="box" pos="0.0100 0 -0.0495" size="0.0700 0.0350 0.0100"/>
+            <!-- 160 x 70 mm plate; centre 11 mm behind the ankle, under my weight: 69 mm in front, 91 mm behind -->
+            <geom name="foot_l" class="foot_l" type="box" size="0.0800 0.0350 0.0189" pos="-0.0110 0 -0.0356" mass="0.165"/>
+            <site name="sole_l" type="box" pos="-0.0110 0 -0.0495" size="0.0800 0.0350 0.0100"/>
           </body>
         </body>
       </body>
@@ -70,8 +71,8 @@
           <body name="foot_r" pos="0 0 -0.2026">
             <joint name="ankle_pitch_r" axis="0 1 0" range="-50 40"/>
             <joint name="ankle_roll_r" axis="1 0 0" range="-25 25"/>
-            <geom name="foot_r" class="foot_r" type="box" size="0.0700 0.0350 0.0189" pos="0.0100 0 -0.0356" mass="0.150"/>
-            <site name="sole_r" type="box" pos="0.0100 0 -0.0495" size="0.0700 0.0350 0.0100"/>
+            <geom name="foot_r" class="foot_r" type="box" size="0.0800 0.0350 0.0189" pos="-0.0110 0 -0.0356" mass="0.165"/>
+            <site name="sole_r" type="box" pos="-0.0110 0 -0.0495" size="0.0800 0.0350 0.0100"/>
           </body>
         </body>
       </body>
@@ -85,7 +86,7 @@
              https://www.bravoelectro.com/ddr-120c-12.html . Placed at the back of the chest;
              its size here is my own placeholder, only its mass matters for now. -->
         <geom name="servo_psu" class="body" type="box" size="0.0160 0.0400 0.0450" pos="-0.0420 0 0.1210" mass="0.52"/>
-        <!-- RobStride power board: mass unknown, not on any page I have opened. Not in the file yet. -->
+        <!-- RobStride power board: mass on no page. Left out until it has arrived and been weighed. -->
         <geom name="neckm" class="body" type="cylinder" size="0.0189 0.0152" pos="0 0 0.2344" mass="0.055"/>
 
         <body name="upper_l" pos="0.0378 0.1407 0.1853">
