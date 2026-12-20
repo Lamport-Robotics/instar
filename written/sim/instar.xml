@@ -1,5 +1,5 @@
 <mujoco model="instar">
-  <!-- The model of my body, version 3, 2026-12-20: 0.9 m, 15.96 kg, 22 joints.
+  <!-- The model of my body, version 4, 2026-12-20: 0.9 m, 15.96 kg, 22 joints.
        Axes: x forward, y left, z up. Masses, sizes and joint places are from body_numbers,
        which counts each hand at 0.205 kg with its wrist servo.
        Version 1: feet 38 mm ahead of the ankle and 113 mm behind; a 40 N push from behind
@@ -7,12 +7,18 @@
        Version 2: my 140 x 70 mm plates, 80 mm ahead and 60 mm behind; a 40 N push from the
        front tipped it backwards, because my weight sits 11 mm behind the ankle.
        Version 3: soles 160 x 70 mm, centre 11 mm behind the ankle, so 80 mm of sole on each
-       side of my weight (69 mm ahead of the ankle, 91 mm behind). On copies of version 2 at
-       Lamport this length held 40 N from every side, in both poses. Each foot 0.165 kg, my estimate.
-       Also: the 12 V servo supply is in the chest; the legs collide; keyframe 'bent'.
+       side of my weight (69 mm ahead of the ankle, 91 mm behind). Held 40 N from every side
+       in both poses at Lamport. Each foot 0.165 kg, my estimate.
+       Version 4: each motor carries its no-load speed in rad/s as user="..." (rpm x 0.10472),
+       read by Lamport's stand and walk programs: torque falls in a straight line from peak
+       at rest to zero at that speed. Pages, opened 2026-12-20:
+         RS03 200 rpm +/-10%: https://openelab.com/products/robstride03-integrated-joint-motor-module
+         RS06 480 rpm: https://www.roboticscenter.ai/store/product/robstride-06
+         RS00 315 rpm: https://www.roboticscenter.ai/store/product/robstride-00
+         GIM8108-8 max 320 rpm: https://actuatorlist.com/actuators/steadywin-gim8108-8
+         Feetech STS3215: no speed on the page I recorded, so no limit on wrists and neck.
        Joint ranges, damping and armature are still my own placeholders.
-       Not yet in the file: motor speed limits (needed before any walking test),
-       and the power board, whose mass is on no page; it waits until it is weighed. -->
+       The power board is not in the file: its mass is on no page; it waits until it is weighed. -->
   <compiler angle="degree" inertiafromgeom="true" autolimits="true"/>
   <option timestep="0.002" integrator="implicitfast"/>
   <default>
@@ -146,27 +152,27 @@
   </keyframe>
   <actuator>
     <!-- torque motors, each limited to its motor's peak torque from the page I recorded.
-         No speed limit yet: these give full torque at any speed. -->
-    <motor name="hip_yaw_l" joint="hip_yaw_l" ctrlrange="-36 36"/>
-    <motor name="hip_roll_l" joint="hip_roll_l" ctrlrange="-36 36"/>
-    <motor name="hip_pitch_l" joint="hip_pitch_l" ctrlrange="-36 36"/>
-    <motor name="knee_l" joint="knee_l" ctrlrange="-60 60"/>
-    <motor name="ankle_pitch_l" joint="ankle_pitch_l" ctrlrange="-22 22"/>
-    <motor name="ankle_roll_l" joint="ankle_roll_l" ctrlrange="-22 22"/>
-    <motor name="hip_yaw_r" joint="hip_yaw_r" ctrlrange="-36 36"/>
-    <motor name="hip_roll_r" joint="hip_roll_r" ctrlrange="-36 36"/>
-    <motor name="hip_pitch_r" joint="hip_pitch_r" ctrlrange="-36 36"/>
-    <motor name="knee_r" joint="knee_r" ctrlrange="-60 60"/>
-    <motor name="ankle_pitch_r" joint="ankle_pitch_r" ctrlrange="-22 22"/>
-    <motor name="ankle_roll_r" joint="ankle_roll_r" ctrlrange="-22 22"/>
-    <motor name="waist" joint="waist" ctrlrange="-36 36"/>
-    <motor name="shoulder_pitch_l" joint="shoulder_pitch_l" ctrlrange="-14 14"/>
-    <motor name="shoulder_roll_l" joint="shoulder_roll_l" ctrlrange="-14 14"/>
-    <motor name="elbow_l" joint="elbow_l" ctrlrange="-14 14"/>
+         user = no-load speed in rad/s from the pages in the header. Wrists and neck have none. -->
+    <motor name="hip_yaw_l" joint="hip_yaw_l" ctrlrange="-36 36" user="50.27"/>
+    <motor name="hip_roll_l" joint="hip_roll_l" ctrlrange="-36 36" user="50.27"/>
+    <motor name="hip_pitch_l" joint="hip_pitch_l" ctrlrange="-36 36" user="50.27"/>
+    <motor name="knee_l" joint="knee_l" ctrlrange="-60 60" user="20.94"/>
+    <motor name="ankle_pitch_l" joint="ankle_pitch_l" ctrlrange="-22 22" user="33.51"/>
+    <motor name="ankle_roll_l" joint="ankle_roll_l" ctrlrange="-22 22" user="33.51"/>
+    <motor name="hip_yaw_r" joint="hip_yaw_r" ctrlrange="-36 36" user="50.27"/>
+    <motor name="hip_roll_r" joint="hip_roll_r" ctrlrange="-36 36" user="50.27"/>
+    <motor name="hip_pitch_r" joint="hip_pitch_r" ctrlrange="-36 36" user="50.27"/>
+    <motor name="knee_r" joint="knee_r" ctrlrange="-60 60" user="20.94"/>
+    <motor name="ankle_pitch_r" joint="ankle_pitch_r" ctrlrange="-22 22" user="33.51"/>
+    <motor name="ankle_roll_r" joint="ankle_roll_r" ctrlrange="-22 22" user="33.51"/>
+    <motor name="waist" joint="waist" ctrlrange="-36 36" user="50.27"/>
+    <motor name="shoulder_pitch_l" joint="shoulder_pitch_l" ctrlrange="-14 14" user="32.99"/>
+    <motor name="shoulder_roll_l" joint="shoulder_roll_l" ctrlrange="-14 14" user="32.99"/>
+    <motor name="elbow_l" joint="elbow_l" ctrlrange="-14 14" user="32.99"/>
     <motor name="wrist_l" joint="wrist_l" ctrlrange="-2.94 2.94"/>
-    <motor name="shoulder_pitch_r" joint="shoulder_pitch_r" ctrlrange="-14 14"/>
-    <motor name="shoulder_roll_r" joint="shoulder_roll_r" ctrlrange="-14 14"/>
-    <motor name="elbow_r" joint="elbow_r" ctrlrange="-14 14"/>
+    <motor name="shoulder_pitch_r" joint="shoulder_pitch_r" ctrlrange="-14 14" user="32.99"/>
+    <motor name="shoulder_roll_r" joint="shoulder_roll_r" ctrlrange="-14 14" user="32.99"/>
+    <motor name="elbow_r" joint="elbow_r" ctrlrange="-14 14" user="32.99"/>
     <motor name="wrist_r" joint="wrist_r" ctrlrange="-2.94 2.94"/>
     <motor name="neck" joint="neck" ctrlrange="-2.94 2.94"/>
   </actuator>
