@@ -15,6 +15,8 @@ let unwatch = null;
 let first = true;
 let code = { sig: null, files: [] }; // what it has written, with the text
 let picked = null; // the file open on the code page
+let drawn = null; // the pictures of its body as drawn
+let view = 0; // which of them is up on the body page
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const sol = (n) => Number(n || 0).toFixed(3);
@@ -218,6 +220,7 @@ const views = {
         const on = l.used == null ? 0 : Math.round(l.used * 20);
         return `<li${about(l.parts)} title="${esc(l.pose)}"><span>${esc(l.joint)}</span><span class="cells">${Array.from({ length: 24 }, (_, i) => `<i class="${i < on ? (i >= 20 ? 'over' : 'on') : ''}${i === 20 ? ' mark' : ''}"></i>`).join('')}</span><b class="${l.used > 1 ? 'hot' : ''}">${l.used == null ? `${l.need_nm} N m` : `${Math.round(l.used * 100)}%`}</b></li>`;
       };
+      const shot = drawn && drawn.views && (drawn.views[view] || drawn.views[0]);
       const row = (p) => `<li data-parts="${esc(p.id)}"><span>${esc(p.name)}</span><em class="chip ${p.status === 'planned' ? 'q' : ''}">${STATUS[p.status] || esc(p.status)}</em></li>`;
       return `
       <section class="bodyp in">
@@ -240,6 +243,19 @@ const views = {
           ${b.versions.length ? `<span class="label push">Why this body</span>${b.versions.map((v) => `<p class="dim">${esc(v.why)}</p>`).join('')}` : ''}
         </div>
       </section>
+      ${shot ? `
+      <section class="sec drawnp" data-r="drawn">
+        <div class="cell nol">
+          <span class="label">As drawn at real size${drawn.at ? `, ${day(drawn.at)}` : ''}</span>
+          <p class="dim">${esc(drawn.note)}</p>
+          <dl class="nums">${(drawn.numbers || []).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+          <ul class="views">${drawn.views.map((v, i) => `<li data-view="${i}" tabindex="0"${v === shot ? ' class="on"' : ''}><span>${esc(v.name)}</span><em>${String(i + 1).padStart(2, '0')}</em></li>`).join('')}</ul>
+        </div>
+        <div class="cell plate" style="--d:.08s">
+          <a class="shot" href="/drawn/${esc(shot.file)}" target="_blank" rel="noopener" style="--ar:${Number(shot.ar) || 0.8}"><img src="/drawn/${esc(shot.file)}" alt="${esc(shot.what)}" /></a>
+          <p class="dim" id="viewed">${esc(shot.what)}</p>
+        </div>
+      </section>` : ''}
       ${t ? `
       <section class="sec train" data-r="train">
         <div class="cell nol">
@@ -267,6 +283,32 @@ const views = {
           page.querySelectorAll('.parts li').forEach((li) => li.classList.toggle('on', li.dataset.parts === id));
         },
       });
+      const frame = page.querySelector('.shot');
+      if (frame) {
+        const img = frame.querySelector('img');
+        const show = (i) => {
+          if (i === view) return;
+          view = i;
+          const v = drawn.views[i];
+          page.querySelectorAll('.views li').forEach((li, k) => li.classList.toggle('on', k === i));
+          frame.classList.add('swap');
+          if (frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ behavior: 'smooth', block: 'center' }); // on a phone the list is under the picture
+          const next = new Image();
+          next.onload = () => {
+            if (view !== i) return; // another one was asked for while this loaded
+            frame.style.setProperty('--ar', Number(v.ar) || 0.8);
+            frame.href = img.src = next.src;
+            img.alt = v.what;
+            page.querySelector('#viewed').textContent = v.what;
+            frame.classList.remove('swap');
+          };
+          next.src = `/drawn/${v.file}`;
+        };
+        page.querySelectorAll('.views li').forEach((li) => {
+          li.addEventListener('click', () => show(Number(li.dataset.view)));
+          li.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), show(Number(li.dataset.view))));
+        });
+      }
       page.querySelectorAll('[data-layer]').forEach((btn) =>
         btn.addEventListener('click', () => {
           page.querySelectorAll('[data-layer]').forEach((x) => x.classList.toggle('on', x === btn));
@@ -470,6 +512,15 @@ async function readCode() {
   } catch {}
 }
 
+async function readDrawn() {
+  try {
+    const got = await (await fetch('/drawn/drawn.json', { cache: 'no-store' })).json();
+    if (!got.views || !got.views.length) return;
+    drawn = got;
+    if (state && location.pathname === '/body') soft();
+  } catch {}
+}
+
 const lightAll = (ids) => figs.forEach((f) => f.main && f.light(ids));
 
 function render() {
@@ -611,3 +662,4 @@ document.querySelectorAll('.dock nav a, .go').forEach((a) => a.addEventListener(
 window.addEventListener('popstate', () => wipe.run(render));
 
 load();
+readDrawn();

@@ -229,6 +229,21 @@ canvas.figure { display: block; width: 100%; height: 100%; }
 .parts li.on span::before { content: ""; display: inline-block; width: 5px; height: 5px; background: var(--hot); margin-right: 8px; vertical-align: 2px; }
 .push { margin-top: auto; }
 
+.drawnp { display: grid; grid-template-columns: 300px 1fr; }
+.drawnp .cell { display: flex; flex-direction: column; gap: 16px; }
+.drawnp .plate { align-items: center; justify-content: center; gap: 18px; min-height: var(--full); padding: 26px 2vw; }
+.shot { position: relative; display: block; width: min(100%, calc((var(--full) - 120px) * var(--ar, .8))); aspect-ratio: var(--ar, .8); background: #050505; box-shadow: 0 0 0 1px var(--line); border-radius: 3px; overflow: hidden; transition: width .7s var(--ease); }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity .3s, transform .9s var(--ease); }
+.shot.swap img { opacity: 0; transform: scale(1.02); }
+.shot::after { content: "Full size"; position: absolute; right: 10px; bottom: 9px; padding: 2px 7px; border-radius: 3px; background: rgba(10, 10, 10, .7); color: var(--fg); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: 0; transition: opacity .2s; }
+.shot:hover::after { opacity: 1; }
+.plate p { max-width: 64ch; min-height: 3em; text-align: center; }
+.views { margin: 0 calc(var(--pad) * -1); }
+.views li { display: flex; justify-content: space-between; gap: 12px; padding: 8px var(--pad); border-top: 1px solid var(--line); color: var(--dim); cursor: pointer; transition: color .15s, background .15s; }
+.views li:hover, .views li.on { color: var(--fg); background: rgba(255, 255, 255, .03); }
+.views li:focus-visible { outline: 1px solid var(--hot); outline-offset: -1px; }
+.views li.on span::before { content: ""; display: inline-block; width: 5px; height: 5px; background: var(--hot); margin-right: 8px; vertical-align: 2px; }
+.views em { font-style: normal; color: var(--mute); }
 .train { display: grid; grid-template-columns: 1fr 1.2fr 1fr; }
 .train .cell { display: flex; flex-direction: column; gap: 16px; min-height: 300px; }
 .skills { margin: 0 calc(var(--pad) * -1); }
@@ -338,6 +353,9 @@ canvas.figure { display: block; width: 100%; height: 100%; }
   .train .cell:first-child { grid-column: 1 / -1; }
   .bodyp { grid-template-columns: 1fr 1fr; }
   .bodyp .stagefig { grid-column: 1 / -1; order: -1; position: static; height: 62svh; }
+  .drawnp { grid-template-columns: 1fr; }
+  .drawnp .plate { order: -1; min-height: 0; padding: 22px var(--pad); }
+  .shot { width: min(100%, calc(72svh * var(--ar, .8))); }
   .bodyp > .cell:first-child { position: static; height: auto; }
   .bodyp h1 { margin-top: 0; }
   .s3, .s4, .s5, .s7 { grid-column: span 6; }

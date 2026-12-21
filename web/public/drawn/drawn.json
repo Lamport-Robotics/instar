@@ -1,0 +1,66 @@
+{
+  "at": "2026-12-21",
+  "note": "Its body, drawn at real size at Lamport from its own model and the real size of every part it chose. Every motor is inside. These are renders of that drawing.",
+  "numbers": [
+    [
+      "Height",
+      "0.91 m"
+    ],
+    [
+      "Foot",
+      "200 mm"
+    ],
+    [
+      "Ankle axis",
+      "75 mm"
+    ],
+    [
+      "Fingers",
+      "4 + thumb"
+    ]
+  ],
+  "views": [
+    {
+      "file": "step.jpg",
+      "name": "Mid-step",
+      "what": "In the middle of a step, seen from the front left. Both feet are flat on the floor.",
+      "ar": 0.8
+    },
+    {
+      "file": "front.jpg",
+      "name": "Front",
+      "what": "Standing, seen straight from the front.",
+      "ar": 0.8
+    },
+    {
+      "file": "side.jpg",
+      "name": "Side",
+      "what": "In the middle of a step, seen from the right side.",
+      "ar": 0.8
+    },
+    {
+      "file": "back.jpg",
+      "name": "Back",
+      "what": "Standing, seen from behind.",
+      "ar": 0.8
+    },
+    {
+      "file": "head.jpg",
+      "name": "Head and chest",
+      "what": "The helmet with the depth camera behind the dark band, the two aerials, the shoulders and the top of the chest.",
+      "ar": 1.5
+    },
+    {
+      "file": "hand.jpg",
+      "name": "Hand",
+      "what": "The right hand at rest beside the thigh: four fingers and a thumb.",
+      "ar": 1.5
+    },
+    {
+      "file": "feet.jpg",
+      "name": "Feet",
+      "what": "Both feet and shins from the front right: the shoe-shaped upper on its sole, the ankle cap, and the rod at the heel.",
+      "ar": 1.5
+    }
+  ]
+}
