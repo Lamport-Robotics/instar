@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 7.
+"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 8.
 
 Same steps as the knee and hip tests: find the motor, read its state, check
 the bus voltage, enable with the CAN timeout armed, turn slowly +0.3 rad and
 back, hold three small torques against a lever on a scale, disable. All the
-framing, safety checks and the pretend motor are in robstride_bench.py
-(version 4 or later), which must sit in the same folder. This file holds
-only the RS00 numbers.
+framing and safety checks are in robstride_bench.py (version 5 or later),
+and the pretend motor for dry runs is in robstride_fake.py. Both must sit in
+the same folder. This file holds only the RS00 numbers.
 
 TORQUE CONSTANT CHECK: before the limits are written, while the motor is
 disabled, it is asked for parameter 0x3047. Within 10 % of the manual's
 1.48 N m per A: the current fence drops from 3 A to 1.5 A (about 2.2 N m).
-No reply, a refusal, 0, nan or inf: 3 A stays, logged, the test goes on.
-A real number outside 10 % (version 7, review of version 6): the test
-STOPS with the motor disabled, because something is off that I do not
-understand, and the reading is reported before anything else is tried.
+No reply, a refusal, or 0 (the manual's default column says 0): 3 A stays,
+logged, the test goes on.
+nan or inf (version 8, review of shared code v4): the test STOPS with the
+motor disabled, as a reply I do not understand.
+A real number outside 10 % (version 7): the test STOPS with the motor
+disabled, and the reading is reported before anything else is tried.
 Any other reply to that read stops the test as any wrong reply does.
 
 NEEDS: see robstride_bench.py for Python, pyserial and the adapter.
@@ -29,6 +31,7 @@ RUN
   python3 arm_rs00_test.py              dry run, pretend motor (default)
   python3 arm_rs00_test.py --fake-kt 1.48   dry run, constant agrees
   python3 arm_rs00_test.py --fake-kt 1.33   dry run, far: stops
+  python3 arm_rs00_test.py --fake-kt nan    dry run, stops (also inf, =-inf)
   python3 arm_rs00_test.py --fake-kt none   dry run, no reply (also refuse, wrong)
   python3 arm_rs00_test.py --real --port /dev/ttyUSB0 --lever 0.20
   Log: arm_rs00_YYYYmmdd_HHMMSS.log. Send it back whole.
