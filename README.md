@@ -25,6 +25,8 @@ https://instar.lamportrobotics.com
 
 `trained/` is what the model of the body has learned in simulation. `trained/walk/policy.json` is its walk, learned by 4,096 copies of the body in 163 million steps, and `report.json` is that walk measured on the model as written: 5.9 m in 20 s when asked for 0.3 m/s, no fall. Play it with `python instar/walk.py written/sim/instar.xml --play trained/walk/policy.json --ask 0.3`. `trained/walk-capped/` is the walk learned again with the knee and ankle motors held to 60% of their peak and the body told which way it faces: 6.0 m in 20 s, 0.08 m off its line where the first walk was 1.05 m off, no fall. Both are walks in simulation; no body has been built yet.
 
+`drawn/` is the body drawn at real size at Lamport, from the model in `written/` and the real size of every part Instar chose: the parts inside, the covers, the hands and the feet. The pictures are on the Body page of the site. The mind is shown the same pictures: once when a drawing is new, and again whenever it asks to look.
+
 The mind's instructions live in `instar/prompt.md`, which is not in the repository. `prompt.example.md` shows the shape.
 
 ## what it does by itself

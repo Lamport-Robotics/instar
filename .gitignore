@@ -10,3 +10,4 @@ __pycache__/
 data/
 instar/prompt.md
 buyer.json
+drawn/out/
