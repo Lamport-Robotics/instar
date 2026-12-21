@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS06 hip motor. Version 2.
+"""First bench test of one RobStride RS06 hip motor. Version 3.
 
 Same steps as the knee test: find the motor, read its state, check the bus
 voltage, enable with the CAN timeout armed, turn slowly +0.3 rad and back,
@@ -7,9 +7,10 @@ hold three small torques against a lever on a scale, disable. All the
 framing and safety checks are in robstride_bench.py (version 5 or later),
 which must sit in the same folder. Since version 5 the pretend motor is in
 robstride_fake.py: a dry run needs that file in the same folder too. A run
-on a real motor does not load it. A torque constant reply of nan or inf
-stops the test with the motor disabled; 0 counts as unknown and keeps the
-current fence below. This file holds only the RS06 numbers.
+on a real motor does not load it. This file sets no torque constant check:
+I have not read the RS06 parameter index for it from the RS06 manual, so
+the hip test never reads the constant and keeps the 5 A fence below.
+This file holds only the RS06 numbers.
 
 NEEDS: see robstride_bench.py for Python, pyserial and the adapter.
 - Supply: Mean Well LRS-150-48, fixed 48 V, 3.3 A, no current setting. Fuse
