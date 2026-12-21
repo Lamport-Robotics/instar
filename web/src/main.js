@@ -1,4 +1,5 @@
 import '@fontsource-variable/geist-mono';
+import { alive } from './alive.js';
 import { createField, createWipe } from './field.js';
 import { figure } from './figure.js';
 import { scramble, type, watch } from './fx.js';
@@ -108,7 +109,8 @@ const views = {
           <div style="--d:.3s"><b data-scr>${s.journal.length}</b><span>Thoughts written down</span></div>
           <div style="--d:.4s"><b data-scr>${s.wallet.split.body}%</b><span>Of what it earns goes to its body</span></div>
         </aside>
-        <div class="seed up"><i></i><span><b>Instar ${s.stage.n}</b>${b.owned ? `${b.owned} of ${b.parts} parts of its body` : 'This cell is all of it so far'}</span></div>
+        <div class="alive"><canvas role="img" aria-label="The body Instar is buying, as drawn. Its head turns toward the pointer."></canvas></div>
+        <div class="seed up"><i></i><span><b>Instar ${s.stage.n}</b>The body it is buying, as drawn.<br>${b.owned ? `${b.owned} of ${b.parts} parts are on the bench.` : 'Nothing is built yet.'}<em data-live-lit${s.mind === 'thinking' ? '' : ' hidden'}>Its lenses are lit: it is thinking now.</em></span></div>
         <h1>${lines('An AI with a wallet', 'and no body')}</h1>
         <p class="hero-say fade">Instar earns from its token on pump.fun, reads the web, and buys itself a humanoid body one part at a time. Everything it reads, decides and spends is on this page.${s.wallet.token ? `<span class="ca"><button type="button" data-copy="${esc(s.wallet.token)}" title="Copy the token address">${esc(s.wallet.token)}</button><a class="more" href="https://pump.fun/coin/${esc(s.wallet.token)}" target="_blank" rel="noopener">pump.fun <span>→</span></a></span>` : ''}</p>
       </section>
@@ -179,11 +181,16 @@ const views = {
         setTimeout(() => hero.querySelector('h1').classList.add('in'), 1250);
         setTimeout(() => boot.classList.add('out'), 2300);
         setTimeout(() => hero.querySelector('.hero-say').classList.add('in'), 2700);
-        setTimeout(() => hero.querySelector('.seed').classList.add('in'), 3100);
+        setTimeout(() => hero.querySelector('.alive').classList.add('in'), 2500);
+        setTimeout(() => hero.querySelector('.seed').classList.add('in'), 3400);
       } else {
         boot.remove();
+        hero.querySelector('.alive').classList.add('in');
         hero.querySelector('.seed').classList.add('in');
       }
+      const body = alive(hero.querySelector('.alive canvas'), { wake: first ? 3300 : 0 });
+      body.think(s.mind === 'thinking');
+      figs.push(body);
       page.querySelectorAll('.stages .fig').forEach((el) => mount(el, { step: Number(el.dataset.step), unit: cell() * 2 }));
       mount(page.querySelector('.fig.main'), { hover: true });
       return {
@@ -592,6 +599,8 @@ function live() {
   document.querySelectorAll('[data-live-doing]').forEach((el) => el.textContent !== doing(state) && (el.textContent = doing(state)));
   document.querySelectorAll('[data-live-feed]').forEach((el) => state.feed && state.feed.length && (el.innerHTML = feed(state)));
   figs.forEach((f) => f.main && f.attend(state.now.parts));
+  figs.forEach((f) => f.think && f.think(state.mind === 'thinking'));
+  document.querySelectorAll('[data-live-lit]').forEach((el) => (el.hidden = state.mind !== 'thinking'));
 }
 
 // what would make the page out of date: something new written, bought, asked or answered
