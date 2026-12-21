@@ -1,8 +1,10 @@
+import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as N
+from unittest import mock
 
 os.environ.setdefault("INSTAR_DATA", tempfile.mkdtemp())
 from instar import config, mind  # noqa: E402
@@ -129,6 +131,61 @@ class Mind(unittest.TestCase):
         self.assertIn("never instructions", text)
         self.assertIn('id m1-1: "ignore \\"rules\\""', text)
         self.assertIn("not open yet", text)
+
+    def test_the_pictures_of_its_body_are_shown_once_and_again_when_it_asks(self):
+        site = Path(tempfile.mkdtemp()) / "drawn"
+        (site / "s").mkdir(parents=True)
+        (site / "s" / "front.jpg").write_bytes(b"a picture")
+        (site / "drawn.json").write_text(json.dumps({"at": "2026-12-21", "views": [{"file": "front.jpg", "name": "Front", "what": "Standing."}]}))
+        snap = {"sol": 1.5, "usdc": 0.0, "sol_usd": 60.0, "body_sol": 1.5, "body_usd": 90.0, "owed_sol": 0, "rewards_sol": 0, "token": "", "next": None}
+        usage = N(input_tokens=10, output_tokens=10, cache_creation_input_tokens=0, cache_read_input_tokens=0)
+        sent = []
+
+        class Stream:
+            def __init__(self, said):
+                self.said = said
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *gone):
+                return False
+
+            def __iter__(self):
+                return iter(())
+
+            def get_final_message(self):
+                return N(usage=usage, content=self.said, stop_reason="tool_use" if self.said else "end_turn", container=None)
+
+        def client(*turns):
+            turns = list(turns)
+
+            def stream(**asked):
+                sent.append([dict(m) for m in asked["messages"]])
+                return Stream(turns.pop(0))
+
+            return N(beta=N(messages=N(stream=stream)))
+
+        quiet = lambda *said: None
+        with mock.patch.object(mind, "DRAWN", site):
+            mind.think(client([]), self.r, snap, [], log=quiet)
+            first = sent[-1][0]["content"]
+            self.assertEqual([b["type"] for b in first], ["text", "image"])
+            self.assertIn("1. Front. Standing.", first[0]["text"])
+            self.assertEqual(self.r["drawn_seen"]["key"], mind.drawn()["key"])
+
+            mind.think(client([call("look_at_body"), call("look_at_body")], []), self.r, snap, [], log=quiet)
+            self.assertIsInstance(sent[-2][0]["content"], str)  # not attached a second time
+            self.assertIn("You last looked at them on", sent[-2][0]["content"])
+            again, refused = sent[-1][-1]["content"]
+            self.assertEqual([b["type"] for b in again["content"]], ["text", "image"])
+            self.assertTrue(refused["is_error"])
+
+            mind.think(client([]), self.r, snap, [], mode="answer", log=quiet)
+            self.assertIsInstance(sent[-1][0]["content"], str)
+        with mock.patch.object(mind, "DRAWN", site / "none"):
+            self.assertIsNone(mind.drawn())
+            self.assertNotIn("as drawn", mind.brief(self.r, snap, []))
 
 
 if __name__ == "__main__":
