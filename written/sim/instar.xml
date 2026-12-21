@@ -1,36 +1,33 @@
 <mujoco model="instar">
-  <!-- The model of my body, version 7, 2026-12-21: 0.913 m to the top of the helmet, 22 joints.
+  <!-- The model of my body, version 8, 2026-12-21: 0.913 m to the top of the helmet, 22 joints.
        Axes: x forward, y left, z up.
-       Version 7 carries the drawing of my body at real size, made at Lamport from version 6
-       and the real size of every part I chose:
-         ankle axis 75 mm above the floor (the GIM8108-8 is 92 mm across); shin 192 mm knee to ankle;
-         thigh kept at 208 mm, so the hip is at 475 mm and the pelvis centre at 494 mm;
-         knee motor in the thigh, centre 88 mm above the knee, driving the knee through a link;
-         ankle pitch motor on the ankle axis, ankle roll motor in the calf 93 mm above it;
-         hip yaw motor in the pelvis above the joint, roll motor behind it, pitch motor on it;
-         waist motor from 590 to 639 mm; chest from 639 mm, 150 mm deep, 136 mm tall;
-         battery lying across the lower chest; 12 V converter lying flat;
-         wrist axis on the line of the forearm (version 6 had it 50 mm in front);
-         helmet 130 deep, 112 wide, 116 tall, top at 913 mm;
-         feet 200 x 88 mm, toe 109 mm ahead of the ankle, heel 89 mm behind;
-         hands 125 mm wrist to fingertip, 60 mm across the palm.
-       The heel rod couples ankle roll and pitch on the real leg. Here the two stay separate joints
-       with their own motors; the coupling is a matter for the driver code, not for the physics.
-       COVERS: 5.5 kg in all, the estimate from the drawing (walls 2.5 to 4 mm), not a weighing.
-       I use the heavy figure so the loads err high. Spread by my own estimate, added to the
-       structure geoms: thigh 0.65, shank 0.55, foot 0.15, upper arm 0.25, forearm 0.15 (each side),
-       pelvis 0.50, chest 1.20, helmet 0.30.
-       HANDS: not chosen yet; still 0.205 kg each, my gripper figure, as a rigid block of the drawn size.
-       FEET: 0.165 kg plate (my estimate) + 0.15 kg cover share each.
+       Geometry as in version 7, which carries the drawing of my body at real size:
+         ankle axis 75 mm above the floor; shin 192 mm; thigh 208 mm; hip 475 mm; pelvis centre 494 mm;
+         knee motor in the thigh 88 mm above the knee; ankle pitch motor on the ankle axis,
+         ankle roll motor in the calf 93 mm above it; hip yaw in the pelvis, roll behind, pitch on the joint;
+         waist motor 590 to 639 mm; chest from 639 mm, 150 deep; wrist on the forearm line;
+         helmet 130 x 112 x 116 mm, top at 913 mm.
+       What version 8 changes, and why:
+         COVERS 3.5 kg, not 5.5: white ASA at 2 mm walls, the covers I chose. Still an estimate, not a weighing.
+           Spread added to the structure geoms: thigh 0.41, shank 0.35, upper arm 0.16, forearm 0.10
+           (each side), pelvis 0.32, chest 0.76, helmet 0.19. The shoe upper is the foot's cover.
+         FEET 200 x 88 mm in the file as well as in this header (version 7 had 198 mm, review point).
+           0.315 kg each: my own printed PAHT-CF shoe on a rubber sole, an estimate.
+         ARMS hang on the line of the shoulder joint, 37.8 mm ahead of the body centre, as drawn
+           (version 7 hung them at x = 0, review point).
+         HANDS 0.17 kg each, my own tendon hands with six SCS0009 servos, an estimate. Rigid here:
+           the finger joints do not matter for standing or walking, so they stay out of this model.
+         WRIST SERVOS now carried as their own 55 g geoms at the wrist (version 7 left them out).
+       The heel rod couples ankle roll and pitch on the real leg; here they stay separate joints.
        Unconfirmed sizes, placeholders: battery, 12 V converter length and height, GIM8108-8 with GDS68.
-       Motor masses and torques as in version 6. No-load speeds (user=, rad/s), pages opened 2026-12-20:
+       The power board is still left out: its mass is on no page.
+       No-load speeds (user=, rad/s), pages opened 2026-12-20:
          RS03 200 rpm: https://openelab.com/products/robstride03-integrated-joint-motor-module
          RS06 480 rpm: https://www.roboticscenter.ai/store/product/robstride-06
          RS00 315 rpm: https://www.roboticscenter.ai/store/product/robstride-00
          GIM8108-8 320 rpm: https://actuatorlist.com/actuators/steadywin-gim8108-8
          STS3215 12 V, 0.222 s/60 deg: https://www.feetechrc.com/525603.html
        DDR-120C-12 0.52 kg: https://www.bravoelectro.com/ddr-120c-12.html
-       The power board is still left out: its mass is on no page.
        Joint ranges, damping and armature are still my own placeholders. -->
   <compiler angle="degree" inertiafromgeom="true" autolimits="true"/>
   <option timestep="0.002" integrator="implicitfast"/>
@@ -50,8 +47,8 @@
     <body name="pelvis" pos="0 0 0.4939">
       <freejoint name="root"/>
       <site name="imu" pos="0 0 0" size="0.01"/>
-      <geom name="pelvis" class="body" type="box" size="0.0529 0.0907 0.0302" pos="0 0 0" mass="0.840"/>
-      <!-- hip yaw motors in the pelvis, above each hip joint -->
+      <!-- 0.52 structure + 0.32 covers -->
+      <geom name="pelvis" class="body" type="box" size="0.0529 0.0907 0.0302" pos="0 0 0" mass="0.660"/>
       <geom name="hipyawm_l" class="body" type="cylinder" size="0.0371 0.0200" pos="0.0378 0.0605 0.0260" mass="0.621"/>
       <geom name="hipyawm_r" class="body" type="cylinder" size="0.0371 0.0200" pos="0.0378 -0.0605 0.0260" mass="0.621"/>
       <!-- waist motor from 590 to 639 mm above the floor, centre 614.5 mm -->
@@ -63,20 +60,21 @@
         <joint name="hip_pitch_l" axis="0 1 0" range="-110 30"/>
         <geom name="hiprollm_l" class="body" type="sphere" size="0.0371" pos="-0.0450 0 0" mass="0.621"/>
         <geom name="hippitchm_l" class="body" type="sphere" size="0.0371" pos="0 0 0" mass="0.621"/>
-        <geom name="thigh_l" class="leg_l" type="box" size="0.0340 0.0310 0.0756" pos="-0.0378 0 -0.1021" mass="0.837"/>
-        <!-- RS03 up in the thigh, 88 mm above the knee; it turns the knee through a link -->
+        <!-- 0.187 structure + 0.41 covers -->
+        <geom name="thigh_l" class="leg_l" type="box" size="0.0340 0.0310 0.0756" pos="-0.0378 0 -0.1021" mass="0.597"/>
         <geom name="kneem_l" class="leg_l" type="sphere" size="0.0325" pos="0 0 -0.1200" mass="0.88"/>
         <body name="shank_l" pos="0 0 -0.2080">
           <joint name="knee_l" axis="0 1 0" range="0 130"/>
-          <geom name="shank_l" class="leg_l" type="box" size="0.0265 0.0234 0.0740" pos="-0.0378 0 -0.0960" mass="0.665"/>
+          <!-- 0.115 structure + 0.35 covers -->
+          <geom name="shank_l" class="leg_l" type="box" size="0.0265 0.0234 0.0740" pos="-0.0378 0 -0.0960" mass="0.465"/>
           <geom name="ankrollm_l" class="leg_l" type="sphere" size="0.0257" pos="0 0 -0.0990" mass="0.375"/>
           <geom name="ankpitchm_l" class="leg_l" type="cylinder" size="0.0460 0.0200" pos="0 0 -0.1920" euler="90 0 0" mass="0.375"/>
           <body name="foot_l" pos="0 0 -0.1920">
             <joint name="ankle_pitch_l" axis="0 1 0" range="-50 40"/>
             <joint name="ankle_roll_l" axis="1 0 0" range="-25 25"/>
             <!-- 200 x 88 mm sole: toe 109 mm ahead of the ankle, heel 89 mm behind, bottom 75 mm below it -->
-            <geom name="foot_l" class="foot_l" type="box" size="0.0990 0.0440 0.0150" pos="0.0100 0 -0.0600" mass="0.315"/>
-            <site name="sole_l" type="box" pos="0.0100 0 -0.0700" size="0.0990 0.0440 0.0050"/>
+            <geom name="foot_l" class="foot_l" type="box" size="0.1000 0.0440 0.0150" pos="0.0100 0 -0.0600" mass="0.315"/>
+            <site name="sole_l" type="box" pos="0.0100 0 -0.0700" size="0.1000 0.0440 0.0050"/>
           </body>
         </body>
       </body>
@@ -87,18 +85,18 @@
         <joint name="hip_pitch_r" axis="0 1 0" range="-110 30"/>
         <geom name="hiprollm_r" class="body" type="sphere" size="0.0371" pos="-0.0450 0 0" mass="0.621"/>
         <geom name="hippitchm_r" class="body" type="sphere" size="0.0371" pos="0 0 0" mass="0.621"/>
-        <geom name="thigh_r" class="leg_r" type="box" size="0.0340 0.0310 0.0756" pos="-0.0378 0 -0.1021" mass="0.837"/>
+        <geom name="thigh_r" class="leg_r" type="box" size="0.0340 0.0310 0.0756" pos="-0.0378 0 -0.1021" mass="0.597"/>
         <geom name="kneem_r" class="leg_r" type="sphere" size="0.0325" pos="0 0 -0.1200" mass="0.88"/>
         <body name="shank_r" pos="0 0 -0.2080">
           <joint name="knee_r" axis="0 1 0" range="0 130"/>
-          <geom name="shank_r" class="leg_r" type="box" size="0.0265 0.0234 0.0740" pos="-0.0378 0 -0.0960" mass="0.665"/>
+          <geom name="shank_r" class="leg_r" type="box" size="0.0265 0.0234 0.0740" pos="-0.0378 0 -0.0960" mass="0.465"/>
           <geom name="ankrollm_r" class="leg_r" type="sphere" size="0.0257" pos="0 0 -0.0990" mass="0.375"/>
           <geom name="ankpitchm_r" class="leg_r" type="cylinder" size="0.0460 0.0200" pos="0 0 -0.1920" euler="90 0 0" mass="0.375"/>
           <body name="foot_r" pos="0 0 -0.1920">
             <joint name="ankle_pitch_r" axis="0 1 0" range="-50 40"/>
             <joint name="ankle_roll_r" axis="1 0 0" range="-25 25"/>
-            <geom name="foot_r" class="foot_r" type="box" size="0.0990 0.0440 0.0150" pos="0.0100 0 -0.0600" mass="0.315"/>
-            <site name="sole_r" type="box" pos="0.0100 0 -0.0700" size="0.0990 0.0440 0.0050"/>
+            <geom name="foot_r" class="foot_r" type="box" size="0.1000 0.0440 0.0150" pos="0.0100 0 -0.0600" mass="0.315"/>
+            <site name="sole_r" type="box" pos="0.0100 0 -0.0700" size="0.1000 0.0440 0.0050"/>
           </body>
         </body>
       </body>
@@ -106,27 +104,29 @@
       <!-- the torso turns on the waist at 639 mm, where the chest starts -->
       <body name="torso" pos="0 0 0.1451">
         <joint name="waist" axis="0 0 1" range="-60 60"/>
-        <geom name="chest" class="body" type="box" size="0.0750 0.1021 0.0680" pos="0 0 0.0680" mass="2.621"/>
-        <!-- battery lying across the lower chest; its size is a placeholder until confirmed -->
+        <!-- 1.421 structure + 0.76 covers -->
+        <geom name="chest" class="body" type="box" size="0.0750 0.1021 0.0680" pos="0 0 0.0680" mass="2.181"/>
         <geom name="battery" class="body" type="box" size="0.0227 0.0700 0.0300" pos="0.0300 0 0.0350" mass="1.212"/>
         <geom name="compute" class="body" type="box" size="0.0152 0.0340 0.0170" pos="0.0450 0 0.1000" mass="0.89"/>
-        <!-- 12 V converter lying flat at the back; length and height are placeholders -->
         <geom name="servo_psu" class="body" type="box" size="0.0450 0.0400 0.0160" pos="-0.0250 0 0.1000" mass="0.52"/>
         <geom name="neckm" class="body" type="cylinder" size="0.0189 0.0152" pos="0 0 0.1360" mass="0.055"/>
 
+        <!-- arms hang on the line of the shoulder joint, as drawn -->
         <body name="upper_l" pos="0.0378 0.1407 0.1060">
           <joint name="shoulder_pitch_l" axis="0 1 0" range="-180 60"/>
           <joint name="shoulder_roll_l" axis="1 0 0" range="-10 120"/>
           <geom name="shoulderm_l" class="body" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
-          <geom name="upper_l" class="body" type="box" size="0.0227 0.0220 0.0756" pos="-0.0378 0.0106 -0.1097" mass="0.338"/>
+          <!-- 0.088 structure + 0.16 covers -->
+          <geom name="upper_l" class="body" type="box" size="0.0227 0.0220 0.0756" pos="0 0.0106 -0.1097" mass="0.248"/>
           <geom name="elbowm_l" class="body" type="sphere" size="0.0250" pos="0 0.0106 -0.2005" mass="0.31"/>
           <body name="fore_l" pos="0 0.0106 -0.2005">
             <joint name="elbow_l" axis="0 1 0" range="-140 0"/>
-            <geom name="fore_l" class="body" type="box" size="0.0189 0.0189 0.0680" pos="-0.0378 0 -0.0869" mass="0.207"/>
-            <!-- wrist on the line of the forearm; hand rigid until its fingers are chosen -->
-            <body name="hand_l" pos="-0.0378 0 -0.1550">
+            <!-- 0.057 structure + 0.10 covers -->
+            <geom name="fore_l" class="body" type="box" size="0.0189 0.0189 0.0680" pos="0 0 -0.0869" mass="0.157"/>
+            <geom name="wristm_l" class="body" type="box" size="0.0120 0.0170 0.0225" pos="0 0 -0.1300" mass="0.055"/>
+            <body name="hand_l" pos="0 0 -0.1550">
               <joint name="wrist_l" axis="0 0 1" range="-90 90"/>
-              <geom name="hand_l" class="body" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.205"/>
+              <geom name="hand_l" class="body" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.17"/>
             </body>
           </body>
         </body>
@@ -135,14 +135,15 @@
           <joint name="shoulder_pitch_r" axis="0 1 0" range="-180 60"/>
           <joint name="shoulder_roll_r" axis="1 0 0" range="-120 10"/>
           <geom name="shoulderm_r" class="body" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
-          <geom name="upper_r" class="body" type="box" size="0.0227 0.0220 0.0756" pos="-0.0378 -0.0106 -0.1097" mass="0.338"/>
+          <geom name="upper_r" class="body" type="box" size="0.0227 0.0220 0.0756" pos="0 -0.0106 -0.1097" mass="0.248"/>
           <geom name="elbowm_r" class="body" type="sphere" size="0.0250" pos="0 -0.0106 -0.2005" mass="0.31"/>
           <body name="fore_r" pos="0 -0.0106 -0.2005">
             <joint name="elbow_r" axis="0 1 0" range="-140 0"/>
-            <geom name="fore_r" class="body" type="box" size="0.0189 0.0189 0.0680" pos="-0.0378 0 -0.0869" mass="0.207"/>
-            <body name="hand_r" pos="-0.0378 0 -0.1550">
+            <geom name="fore_r" class="body" type="box" size="0.0189 0.0189 0.0680" pos="0 0 -0.0869" mass="0.157"/>
+            <geom name="wristm_r" class="body" type="box" size="0.0120 0.0170 0.0225" pos="0 0 -0.1300" mass="0.055"/>
+            <body name="hand_r" pos="0 0 -0.1550">
               <joint name="wrist_r" axis="0 0 1" range="-90 90"/>
-              <geom name="hand_r" class="body" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.205"/>
+              <geom name="hand_r" class="body" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.17"/>
             </body>
           </body>
         </body>
@@ -150,7 +151,8 @@
         <!-- neck at the top of the chest; helmet 130 x 112 x 116 mm, top 913 mm above the floor -->
         <body name="head" pos="0 0 0.1430">
           <joint name="neck" axis="0 0 1" range="-90 90"/>
-          <geom name="head" class="body" type="box" size="0.0650 0.0560 0.0580" pos="0 0 0.0730" mass="0.645"/>
+          <!-- 0.345 structure + 0.19 covers -->
+          <geom name="head" class="body" type="box" size="0.0650 0.0560 0.0580" pos="0 0 0.0730" mass="0.535"/>
           <geom name="eyes" class="body" type="box" size="0.0076 0.0340 0.0095" pos="0.0570 0 0.0800" mass="0.072"/>
           <site name="camera" pos="0.0646 0 0.0800" size="0.005"/>
         </body>
