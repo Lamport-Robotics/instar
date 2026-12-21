@@ -114,6 +114,17 @@ class View(unittest.TestCase):
         v = wallet.view(ME, [], 1.0, 50.0, None, None, [])
         self.assertEqual((v["sol"], v["usdc"], v["body_usd"]), (1.0, 50.0, None))
 
+    def test_dollars_paid_out_are_added_up(self):
+        rows = [
+            {"at": "2026-12-20T10:00:00Z", "dir": "out", "sol": 0.00008, "what": "Paid: Card top-up, 2,293 USDC", "tx": "a"},
+            {"at": "2026-12-20T09:00:00Z", "dir": "out", "sol": 23.0, "what": "Swapped SOL for 1,355 USDC", "tx": "b"},
+            {"at": "2026-12-19T09:00:00Z", "dir": "out", "sol": 0.00008, "what": "Paid: Card top-up, 121 USDC", "tx": "c"},
+            {"at": "2026-12-19T08:00:00Z", "dir": "in", "sol": 5.0, "what": wallet.REWARD, "tx": "d"},
+        ]
+        v = wallet.view(ME, rows, 1.0, 0.0, 60.0, None, [], today=date(2026, 12, 20))
+        self.assertEqual((v["paid_usd"], v["payments"]), (2414.0, 2))
+        self.assertEqual(wallet.sent_on([]), (0, 0))
+
     def test_an_empty_wallet(self):
         v = wallet.view(ME, [], 0.0, 0.0, 60.0, None, [])
         self.assertEqual((v["body_sol"], v["body_usd"], v["buyback_owed_sol"], v["next"]), (0.0, 0.0, 0.0, None))

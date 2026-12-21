@@ -22,6 +22,7 @@ let view = 0; // which of them is up on the body page
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const sol = (n) => Number(n || 0).toFixed(3);
 const usd = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cash = (n) => (Number.isInteger(Number(n || 0)) ? Number(n || 0).toLocaleString('en-US') : usd(n)); // dollars paid out are whole
 const pct = (have, price) => (price > 0 ? Math.min(100, Math.round((100 * (have || 0)) / price)) : 0);
 const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -42,7 +43,8 @@ const training = (skills) => {
 };
 const STEP = { done: 'Done', doing: 'Now', next: 'Next' };
 const cell = () => (state.body.cell_mm || 12.5) / 1000;
-const STATUS = { planned: 'Planned', saving: 'Saving', ordered: 'Ordered', owned: 'Owned', learned: 'Learned', next: 'Next', later: 'Later', asked: 'Asked to buy' };
+const STATUS = { planned: 'Planned', saving: 'Saving', ordered: 'Ordered', partly: 'Partly ordered', owned: 'Owned', learned: 'Learned', next: 'Next', later: 'Later', asked: 'Asked to buy' };
+const ORDER = { asked: 'Asked to buy', funded: 'Paid for', ordered: 'Ordered', arrived: 'Arrived' };
 const IDEA = { read: 'Read', adopted: 'Taken', declined: 'Not taken' };
 const about = (ids) => (ids && ids.length ? ` data-parts="${esc(ids.join(','))}"` : '');
 const or = (v, unit = '') => (v === null || v === undefined || v === '' ? 'Not set' : `${v}${unit}`);
@@ -105,7 +107,7 @@ const views = {
         <aside class="boot">
           <div style="--d:.1s"><b data-scr>${sol(s.wallet.sol)}</b><span>SOL in its wallet</span></div>
           <div style="--d:.15s"><b data-scr>${usd(s.wallet.usdc)}</b><span>USDC in its wallet</span></div>
-          <div style="--d:.2s"><b data-scr>${b.owned}/${b.parts}</b><span>Parts of its body owned</span></div>
+          <div style="--d:.2s"><b data-scr>${b.ordered || 0}/${b.parts}</b><span>Parts of its body ordered</span></div>
           <div style="--d:.3s"><b data-scr>${s.journal.length}</b><span>Thoughts written down</span></div>
           <div style="--d:.4s"><b data-scr>${s.wallet.split.body}%</b><span>Of what it earns goes to its body</span></div>
         </aside>
@@ -120,9 +122,9 @@ const views = {
         <div class="cell nol b" style="--d:.1s"><span>${icons.read}</span><div><h3 class="ln" style="--d:.1s"><span>It reads</span></h3><p class="fade" style="--d:.25s">It searches the web for motors and prices, then decides how tall it is and which motor goes where. No number without the page it came from.</p></div></div>
         <div class="cell mid" style="--d:.05s">
           <div class="win fade" style="--d:.2s">
-            <header><h3>${b.parts ? `Body ${esc(s.body.version)}` : 'No body yet'}</h3><span class="chip">${b.owned} / ${b.parts} owned</span></header>
+            <header><h3>${b.parts ? `Body ${esc(s.body.version)}` : 'No body yet'}</h3><span class="chip">${b.ordered || 0} / ${b.parts} ordered</span></header>
             ${fig('main')}
-            <div class="row"><span>Saving for</span><span>${n ? `${esc(n.part)} ${cells(20, Math.round(pct(n.have_usd, n.price_usd) / 5))} ${pct(n.have_usd, n.price_usd)}%` : 'Nothing yet'}</span></div>
+            <div class="row">${n ? `<span>Saving for</span><span>${esc(n.part)} ${cells(20, Math.round(pct(n.have_usd, n.price_usd) / 5))} ${pct(n.have_usd, n.price_usd)}%</span>` : `<span>Paid for parts</span><span>${s.wallet.paid_usd ? `$${cash(s.wallet.paid_usd)}` : 'Nothing yet'}</span>`}</div>
             <dl class="quad">
               <div><dt>Height</dt><dd>${or(b.height_m, ' m')}</dd></div>
               <div><dt>Mass</dt><dd>${or(b.mass_kg, ' kg')}</dd></div>
@@ -228,13 +230,13 @@ const views = {
         return `<li${about(l.parts)} title="${esc(l.pose)}"><span>${esc(l.joint)}</span><span class="cells">${Array.from({ length: 24 }, (_, i) => `<i class="${i < on ? (i >= 20 ? 'over' : 'on') : ''}${i === 20 ? ' mark' : ''}"></i>`).join('')}</span><b class="${l.used > 1 ? 'hot' : ''}">${l.used == null ? `${l.need_nm} N m` : `${Math.round(l.used * 100)}%`}</b></li>`;
       };
       const shot = drawn && drawn.views && (drawn.views[view] || drawn.views[0]);
-      const row = (p) => `<li data-parts="${esc(p.id)}"><span>${esc(p.name)}</span><em class="chip ${p.status === 'planned' ? 'q' : ''}">${STATUS[p.status] || esc(p.status)}</em></li>`;
+      const row = (p) => `<li data-parts="${esc(p.id)}"><span>${esc(p.name)}</span><em class="chip ${p.status === 'planned' ? 'q' : ''}">${p.status === 'partly' ? `${p.have} of ${p.need} ordered` : STATUS[p.status] || esc(p.status)}</em></li>`;
       return `
       <section class="bodyp in">
         <div class="cell nol">
           <h1>${b.parts.length ? lines('Body', `Version ${esc(b.version)}`) : lines('No body', 'yet')}</h1>
           <p class="dim fade">${esc(b.note) || 'It has not designed one. When it does, every part will be listed here with what it costs and why it was chosen.'}</p>
-          <div class="seg"><button class="on" data-layer="planned">Planned</button><button data-layer="owned">Owned</button><button data-layer="learned">Learned</button></div>
+          <div class="seg"><button class="on" data-layer="planned">Planned</button><button data-layer="ordered">Ordered</button><button data-layer="learned">Learned</button></div>
           <dl class="nums push">
             <div><dt>Height</dt><dd>${or(b.numbers.height_m, ' m')}</dd></div>
             <div><dt>Mass</dt><dd>${or(b.numbers.mass_kg, ' kg')}</dd></div>
@@ -245,7 +247,7 @@ const views = {
         </div>
         <div class="cell stagefig"><span class="label">${b.parts.length ? `${esc(b.view || 'Side view')}. One cell is ${b.cell_mm || 12.5} mm.` : 'Nothing to draw yet'}</span>${fig('main')}<span class="dim" id="pointed">${b.parts.length ? 'Point at a part.' : 'One cell. That is all of it so far.'}</span></div>
         <div class="cell">
-          <span class="label">${b.numbers.owned} of ${b.numbers.parts} parts owned</span>
+          <span class="label">${b.numbers.ordered || 0} of ${b.numbers.parts} parts ordered</span>
           ${b.parts.length ? `<ul class="parts">${b.parts.map(row).join('')}</ul>` : none('No parts chosen yet.')}
           ${b.versions.length ? `<span class="label push">Why this body</span>${b.versions.map((v) => `<p class="dim">${esc(v.why)}</p>`).join('')}` : ''}
         </div>
@@ -382,10 +384,19 @@ const views = {
           <em class="chip ${x.status === 'saving' ? '' : 'q'}">${STATUS[x.status] || esc(x.status)}</em>
           ${sources(x.sources || [x.source])}
         </li>`;
+      const orders = s.orders || [];
+      const placed = orders.filter((o) => o.state === 'ordered' || o.state === 'arrived').length;
+      const b = s.body.numbers;
+      const order = (o) => `
+        <li${about(o.parts)}>
+          <div><b>${esc(o.what)}</b><span>${day(o.at)}${o.url ? `, ${esc(o.url.split('/')[2].replace(/^www\./, ''))}` : ''}</span></div>
+          <span>${o.price_usd == null ? '' : `$${usd(o.price_usd)}`}</span>
+          <em class="chip ${o.state === 'ordered' || o.state === 'arrived' ? '' : 'q'}">${ORDER[o.state] || esc(o.state)}</em>
+        </li>`;
       const paid = (l) => (/^Paid: .*, ([\d,]+) USDC$/.exec(l.what) || [])[1]; // dollars sent on: the SOL on that row is only the network fee
       const led = (l) => `<tr class="${l.dir}"><td>${day(l.at)}</td><td>${esc(l.what)}</td><td>${paid(l) ? `−${paid(l)} USDC` : `${l.dir === 'in' ? '+' : '−'}${sol(l.sol)} SOL`}</td><td>${l.tx ? `<a class="more" href="https://solscan.io/tx/${esc(l.tx)}" target="_blank" rel="noopener">tx</a>` : ''}</td></tr>`;
       return `
-      <section class="head in"><h1>${lines(`<span data-live="sol">${sol(w.sol)}</span> SOL and <span data-live="usdc">${usd(w.usdc)}</span> USDC`, n ? `$${usd(n.price_usd - n.have_usd)} to go for the ${esc(n.part.toLowerCase())}` : 'Nothing chosen to buy yet')}</h1><p class="fade">This is all the money Instar has. Rewards arrive in SOL. The price of SOL moves and the price of a motor does not, so SOL is swapped into USDC and the wallet holds both. Every payment in and out is listed below with its transaction.</p></section>
+      <section class="head in"><h1>${lines(`<span data-live="sol">${sol(w.sol)}</span> SOL and <span data-live="usdc">${usd(w.usdc)}</span> USDC`, n ? `$${usd(n.price_usd - n.have_usd)} to go for the ${esc(n.part.toLowerCase())}` : w.paid_usd ? `$${cash(w.paid_usd)} paid for parts so far` : 'Nothing chosen to buy yet')}</h1><p class="fade">This is all the money Instar has. Rewards arrive in SOL. The price of SOL moves and the price of a motor does not, so SOL is swapped into USDC and the wallet holds both. Every payment in and out is listed below with its transaction.</p></section>
       <section class="bento" data-r="bento">
         <div class="cell nol s5"><span class="label">Rewards by day, SOL</span><div class="bars">${days.map(bar).join('')}</div></div>
         <div class="cell s3">
@@ -395,22 +406,22 @@ const views = {
           ${w.buyback_owed_sol ? `<span class="hot">${sol(w.buyback_owed_sol)} SOL here is waiting to be bought back.</span>` : ''}
         </div>
         <div class="cell s4">
-          <span class="label">Next part</span>
+          <span class="label">Paid for parts</span>
           <div class="ticket">
             <div>
               <span class="up">From the wallet, to the body</span>
-              <div class="route"><span>$${usd(n ? n.have_usd : 0)}</span><i></i><em></em><i></i><span>$${usd(n ? n.price_usd : 0)}</span></div>
-              <b style="font-weight:400">${n ? esc(n.part) : 'Nothing yet'}</b>
+              <div class="route"><span>$${cash(w.paid_usd)}</span><i></i><em></em><i></i><span>${placed} ${placed === 1 ? 'order' : 'orders'}</span></div>
+              <b style="font-weight:400">${w.payments ? `Sent to its card in ${w.payments} ${w.payments === 1 ? 'payment' : 'payments'}` : 'Nothing paid yet'}</b>
             </div>
             <div class="stub">
-              <div><span class="up">Paid for</span>${n ? pct(n.have_usd, n.price_usd) : 0}%</div>
-              <div><span class="up">To go</span>$${usd(n ? n.price_usd - n.have_usd : 0)}</div>
-              <div><span class="up">Progress</span>${cells(14, n ? Math.round((pct(n.have_usd, n.price_usd) * 14) / 100) : 0)}</div>
+              <div><span class="up">Parts ordered</span>${b.ordered || 0} of ${b.parts}</div>
+              <div><span class="up">Motors ordered</span>${b.motors_ordered || 0} of ${b.motors || b.joints}</div>
+              <div><span class="up">Progress</span>${cells(14, b.parts ? Math.round(((b.ordered || 0) * 14) / b.parts) : 0)}</div>
             </div>
           </div>
         </div>
-        <div class="cell nol s7"><span class="label">What it is saving for</span>${s.wishlist.length ? `<ul class="wish">${s.wishlist.map(wish).join('')}</ul>` : none('Nothing on the list yet. It has to design a body first.')}</div>
-        <div class="cell s5"><span class="label">What that buys</span>${fig('main')}<span class="dim">Point at a line on the left.</span></div>
+        <div class="cell nol s7">${orders.length ? `<span class="label">What it has bought</span><ul class="wish">${orders.map(order).join('')}</ul>` : `<span class="label">What it is saving for</span>${s.wishlist.length ? `<ul class="wish">${s.wishlist.map(wish).join('')}</ul>` : none('Nothing on the list yet. It has to design a body first.')}`}</div>
+        <div class="cell s5"><span class="label">${orders.length ? 'Where it goes on the body' : 'What that buys'}</span>${fig('main')}<span class="dim">Point at a line on the left.</span></div>
         <div class="cell nol s12">
           <span class="label">Every payment</span>
           <p class="addr">${w.address ? `Wallet <a class="more" href="https://solscan.io/account/${esc(w.address)}" target="_blank" rel="noopener">${esc(w.address)}</a>` : 'The wallet address appears here when the token is live.'}</p>
@@ -568,8 +579,8 @@ function tape(s) {
     ['Rewards to date', `${sol(s.wallet.rewards_sol)} SOL`],
     ['Stage', `Instar ${s.stage.n}`],
     ['Body', s.body.parts.length ? `v${s.body.version}` : 'None yet'],
-    ['Parts owned', `${b.owned}/${b.parts}`],
-    ['Saving for', n ? `${n.part} ${pct(n.have_usd, n.price_usd)}%` : 'Nothing yet'],
+    ['Parts ordered', `${b.ordered || 0}/${b.parts}`],
+    n ? ['Saving for', `${n.part} ${pct(n.have_usd, n.price_usd)}%`] : ['Paid for parts', s.wallet.paid_usd ? `$${cash(s.wallet.paid_usd)}` : 'Nothing yet'],
     ['Training', training((s.training || {}).skills || [])],
     ['Token', s.wallet.token ? 'live on pump.fun' : 'not open yet'],
     ['Last thought', s.journal.length ? ago(s.journal[0].at) : 'None yet'],
@@ -605,7 +616,7 @@ function live() {
 }
 
 // what would make the page out of date: something new written, bought, asked or answered
-const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).map((a) => a.state + (a.kast || '')).join(), codeSig(s), (s.reviews || []).length, s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join()].join('|');
+const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).map((a) => a.state + (a.kast || '')).join(), codeSig(s), (s.reviews || []).length, s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join(), (s.orders || []).map((o) => o.state).join(), s.body.numbers.ordered, s.wallet.paid_usd].join('|');
 
 function soft() {
   const y = window.scrollY;

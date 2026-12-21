@@ -62,7 +62,8 @@ export function rasterise(spec, unit = 0.0125) {
   return { cols, rows, cells, edge, joints, parts };
 }
 
-const owned = (p) => p.status === 'owned' || p.status === 'learned';
+const there = (p) => p.status === 'ordered' || p.status === 'owned' || p.status === 'learned'; // bought, as far as the page can say
+const half = (p) => p.status === 'partly';
 const grey = (v) => [v, v, v];
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
@@ -98,7 +99,7 @@ export function figure(canvas, spec, opts = {}) {
   }
 
   const has = (p) => {
-    if (step === null) return owned(p);
+    if (step === null) return there(p);
     if (step < 2) return false;
     return step === 3 || p.group === spec.first;
   };
@@ -143,7 +144,8 @@ export function figure(canvas, spec, opts = {}) {
           let col;
           if (lit.has(p.id)) col = e ? HOT : mix(grey(20), HOT, 0.62);
           else if (has(p)) col = e ? grey(245) : grey(176);
-          else if (step === null && layer === 'owned') col = e ? grey(40) : grey(22);
+          else if (step === null && half(p)) col = e ? grey(178) : grey(96);
+          else if (step === null && layer === 'ordered') col = e ? grey(40) : grey(22);
           else col = e ? grey(118) : grey(40);
           if (!lit.size && step === null && focus.has(p.id) && e) {
             col = mix(col, HOT, 0.25 + 0.75 * beat);

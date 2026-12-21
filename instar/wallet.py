@@ -1,5 +1,6 @@
 """Instar's wallet, read from the chain. Nothing in this file signs or sends: paying is pay.py."""
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -177,6 +178,15 @@ def sync(address, limit=200, pause=0.3):
     return book["rows"]
 
 
+SENT = re.compile(r"^Paid: .*, ([\d,]+) USDC$")
+
+
+def sent_on(rows):
+    """The dollars paid out to the listed addresses, and in how many payments."""
+    paid = [float(m.group(1).replace(",", "")) for m in (SENT.match(r["what"]) for r in rows if r["dir"] == "out") if m]
+    return round(sum(paid), 2), len(paid)
+
+
 def view(address, rows, sol, usdc, rate, earned_sol, wishlist, today=None):
     """The wallet as the page shows it. It holds SOL and USDC; rate is what one SOL costs in dollars.
     What is Instar's is counted in dollars: the USDC, and the SOL that is not waiting for the buyback."""
@@ -191,6 +201,7 @@ def view(address, rows, sol, usdc, rate, earned_sol, wishlist, today=None):
         day = (today - timedelta(days=back)).isoformat()
         days.append({"day": day, "rewards_sol": round(sum(r["sol"] for r in rows if r["what"] == REWARD and r["at"][:10] == day), 6)})
     saving = next((w for w in wishlist if w.get("status") == "saving" and w.get("price_usd")), None)
+    paid_usd, payments = sent_on(rows)
     return {
         "address": address or None,
         "token": config.MINT or None,
@@ -199,6 +210,8 @@ def view(address, rows, sol, usdc, rate, earned_sol, wishlist, today=None):
         "body_sol": round(mine, 6),
         "body_usd": None if usd is None else round(usd, 2),
         "buyback_owed_sol": round(owed, 6),
+        "paid_usd": paid_usd,
+        "payments": payments,
         "rewards_sol": round(max(arrived, earned_sol or 0.0), 6),  # pump.fun's count can run behind what has already arrived
         "split": config.SPLIT,
         "payees": [{"name": k, "address": v} for k, v in config.payees().items()],

@@ -16,6 +16,15 @@ JOINTS = {
 }
 OTHER = {"feet": "legs", "frame": "torso", "battery": "torso", "computer": "torso", "hands": "arm", "depth camera": "head"}
 ORDER = [("Legs", "legs"), ("Torso", "torso"), ("Arms", "arm"), ("Head", "head")]
+# the parts each of those things is
+MAKES = {
+    "feet": ("foot_l", "foot_r"),
+    "frame": ("head", "chest", "pelvis", "upper_l", "upper_r", "fore_l", "fore_r", "thigh_l", "thigh_r", "shank_l", "shank_r"),
+    "battery": ("battery",),
+    "computer": ("compute",),
+    "hands": ("hand_l", "hand_r"),
+    "depth camera": ("eyes",),
+}
 
 
 def _part(id, name, group, shape, size, pos):
@@ -56,8 +65,32 @@ def parts_of(joint):
     return [joint] if joint in ("waist", "neck") else [f"{joint}_l", f"{joint}_r"] if joint != "wrist" else ["hand_l", "hand_r"]
 
 
-def build(height, picks, other):
-    """The body as the page draws it. picks: joint -> motor. other: item -> thing."""
+def needs():
+    """What has to be bought for each part: the motors that sit in it, and one more where the part is itself bought or made."""
+    seats, made = {}, {}
+    for joint, (_, count, _) in JOINTS.items():
+        ids = parts_of(joint)
+        for id in ids:
+            seats[id] = count // len(ids)
+    for ids in MAKES.values():
+        for id in ids:
+            made[id] = 1
+    return seats, made
+
+
+def on_order(asks):
+    """How much of each part is ordered. An order says what it covers: part -> how many of the things that part needs."""
+    have = {}
+    for a in asks or []:
+        if a.get("kind") == "purchase" and a.get("state") in ("ordered", "arrived"):
+            for id, n in (a.get("covers") or {}).items():
+                have[id] = have.get(id, 0) + n
+    return have
+
+
+def build(height, picks, other, asks=None):
+    """The body as the page draws it. picks: joint -> motor. other: item -> thing. asks: what has been asked for,
+    so a part whose motors are ordered says so."""
     k = height / BASE
     parts = skeleton()
     for p in parts:
@@ -72,6 +105,13 @@ def build(height, picks, other):
         if item in other:
             by[id]["detail"] = other[item]["name"]
             by[id]["source"] = other[item]["source_url"]
+    seats, made = needs()
+    have = on_order(asks)
+    for p in parts:
+        p["need"] = seats.get(p["id"], 0) + made.get(p["id"], 0)
+        p["have"] = min(have.get(p["id"], 0), p["need"])
+        if p["have"]:
+            p["status"] = "ordered" if p["have"] == p["need"] else "partly"
     joints = []
     for joint, (_, _, _) in JOINTS.items():
         for id in parts_of(joint):
@@ -89,6 +129,10 @@ def build(height, picks, other):
         "numbers": {
             "parts": len(parts),
             "owned": 0,
+            "ordered": sum(p["status"] == "ordered" for p in parts),
+            "partly": sum(p["status"] == "partly" for p in parts),
+            "motors": sum(seats.values()),
+            "motors_ordered": sum(min(have.get(id, 0), n) for id, n in seats.items()),  # a part's motors are counted before the part itself
             "joints": sum(n for _, n, _ in JOINTS.values()),
             "height_m": round(height, 2),
             "mass_kg": round(motors + things, 1) if whole else None,

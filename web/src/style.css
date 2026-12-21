@@ -288,13 +288,14 @@ canvas.figure { display: block; width: 100%; height: 100%; }
 .big small { font-size: 12px; color: var(--mute); margin-left: 8px; }
 .ticket { background: var(--fg); color: #0a0a0a; border-radius: 10px; margin-top: auto; }
 .ticket > div { padding: 16px 18px; }
-.ticket .stub { position: relative; border-top: 1px dashed rgba(0, 0, 0, .35); display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; }
+.ticket .stub { position: relative; border-top: 1px dashed rgba(0, 0, 0, .35); display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; align-items: end; gap: 0 12px; }
 .ticket .stub::before, .ticket .stub::after { content: ""; position: absolute; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); }
 .ticket .stub::before { left: -9px; }
 .ticket .stub::after { right: -9px; }
 .ticket .up { color: rgba(0, 0, 0, .55); display: block; }
 .route { display: flex; align-items: center; gap: 12px; font-weight: 300; font-size: clamp(22px, 2.1vw, 30px); line-height: 1.2; margin: 6px 0 2px; }
-.route i { flex: 1; height: 1px; background: rgba(0, 0, 0, .4); }
+.route span { white-space: nowrap; }
+.route i { flex: 1; min-width: 8px; height: 1px; background: rgba(0, 0, 0, .4); }
 .route em { width: 22px; height: 22px; border-radius: 50%; background: #0a0a0a; display: grid; place-items: center; }
 .route em::after { content: ""; width: 6px; height: 6px; background: var(--hot); }
 .ticket .cells i { background: rgba(0, 0, 0, .14); }

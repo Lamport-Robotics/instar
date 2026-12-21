@@ -20,6 +20,7 @@ UNBORN = {
     "journal": [],
     "plan": [],
     "asks": [],
+    "orders": [],
 }
 TESTS = [("stand", "Stand"), ("walk", "Walk"), ("climb stairs", "Climb stairs"), ("carry something", "Carry something")]
 
@@ -57,6 +58,16 @@ def _training(rec):
     return out
 
 
+def _orders(rec):
+    """Everything it has asked to buy, newest first, with the parts of the body each one is for."""
+    bought = [
+        {"what": a["what"].removeprefix("Buy: "), "price_usd": a.get("price_usd"), "state": a["state"], "at": a["at"], "url": a.get("source_url"), "tx": a.get("tx"), "parts": sorted(a.get("covers") or {})}
+        for a in rec["asks"]
+        if a.get("kind") == "purchase"
+    ]
+    return sorted(bought, key=lambda o: o["at"], reverse=True)
+
+
 def compose(live):
     rec = store.load("mind", None)
     s = deepcopy(UNBORN)
@@ -67,10 +78,11 @@ def compose(live):
         s["journal"] = rec["journal"][:80]
         s["plan"] = rec["plan"]
         s["asks"] = rec["asks"][:12]
+        s["orders"] = _orders(rec)
         s["reviews"] = (rec.get("reviews") or [])[:12]
         if rec["height_m"]:
             versions = rec["versions"]
-            s["body"] = dict(body.build(rec["height_m"], rec["picks"], rec["other"]), version=versions[0]["v"] if versions else "0", note=versions[0]["why"] if versions else "", versions=versions)
+            s["body"] = dict(body.build(rec["height_m"], rec["picks"], rec["other"], rec["asks"]), version=versions[0]["v"] if versions else "0", note=versions[0]["why"] if versions else "", versions=versions)
             s["training"] = _training(rec)
         s["wishlist"] = body.priced(rec, rate and rate["usd"], datetime.now(timezone.utc).strftime("%Y-%m-%d"))
         s["next_at"] = rec.get("next_at")

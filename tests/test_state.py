@@ -33,5 +33,16 @@ class Training(unittest.TestCase):
         self.assertEqual(t["note"], "Learning to walk again now, in simulation. Learned so far: walk.")
 
 
+class Orders(unittest.TestCase):
+    def test_every_purchase_is_listed_with_the_parts_it_is_for(self):
+        rec = {"asks": [
+            {"kind": "purchase", "what": "Buy: Waist motor", "state": "ordered", "at": "2026-12-20T19:24:00Z", "price_usd": 256.99, "source_url": "https://example.com/w", "tx": "abc", "covers": {"waist": 1}},
+            {"kind": "training", "test": "walk", "state": "done"},
+            {"kind": "purchase", "what": "Buy: Power board", "state": "funded", "at": "2026-12-19T21:51:00Z"},
+        ]}
+        waist, board = state._orders(rec)
+        self.assertEqual((waist["what"], waist["price_usd"], waist["state"], waist["parts"], waist["tx"]), ("Waist motor", 256.99, "ordered", ["waist"], "abc"))
+        self.assertEqual((board["what"], board["price_usd"], board["parts"]), ("Power board", None, []))
+
 if __name__ == "__main__":
     unittest.main()

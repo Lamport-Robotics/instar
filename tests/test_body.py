@@ -18,6 +18,25 @@ class Body(unittest.TestCase):
         self.assertEqual(b["numbers"]["joints"], 22)
         self.assertIsNone(b["numbers"]["mass_kg"])  # no weight until every motor and the frame are chosen
 
+    def test_a_part_says_how_much_of_it_is_ordered(self):
+        buy = lambda state, **covers: {"kind": "purchase", "state": state, "covers": covers}
+        asks = [buy("ordered", hip_l=2, ankle_l=2), buy("ordered", hand_l=1, eyes=1), buy("funded", hip_l=1, knee_l=1), {"kind": "training", "state": "done"}]
+        b = body.build(1.0, {}, {}, asks)
+        by = {p["id"]: p for p in b["parts"]}
+        self.assertEqual((by["hip_l"]["status"], by["hip_l"]["have"], by["hip_l"]["need"]), ("partly", 2, 3))  # the third is paid for, not ordered
+        self.assertEqual(by["ankle_l"]["status"], "ordered")
+        self.assertEqual(by["eyes"]["status"], "ordered")
+        self.assertEqual((by["hand_l"]["status"], by["hand_l"]["have"], by["hand_l"]["need"]), ("partly", 1, 2))  # its wrist motor, not the hand
+        self.assertEqual(by["knee_l"]["status"], "planned")
+        self.assertEqual((by["thigh_l"]["status"], by["thigh_l"]["need"]), ("planned", 1))  # made from the frame, which is not ordered
+        n = b["numbers"]
+        self.assertEqual((n["ordered"], n["partly"], n["parts"]), (2, 2, 30))
+        self.assertEqual((n["motors_ordered"], n["motors"]), (5, 22))
+        self.assertTrue(all(p["need"] for p in b["parts"]))  # every part is waiting for something, so all thirty can be ordered
+        frame = [buy("ordered", **{id: 1 for id in body.MAKES["frame"]})]
+        self.assertEqual(body.build(1.0, {}, {}, frame)["numbers"]["ordered"], len(body.MAKES["frame"]))
+        self.assertEqual(body.build(1.0, {}, {})["numbers"]["ordered"], 0)
+
     def test_a_chosen_motor_is_named_on_its_parts(self):
         b = body.build(1.0, {"knee": motor("K1", 300, nm=120)}, {})
         by = {p["id"]: p for p in b["parts"]}
