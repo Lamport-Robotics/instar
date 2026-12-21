@@ -373,7 +373,8 @@ const views = {
       const w = s.wallet;
       const n = w.next;
       const days = w.days || [];
-      const bar = (d, i) => `<div class="bar${i === days.length - 1 ? ' today' : ''}"><span>${d.rewards_sol.toFixed(2)}</span><div class="stack">${Array.from({ length: Math.max(1, Math.round(d.rewards_sol * 100)) }, (_, k) => `<i style="--k:${k + i * 2}"></i>`).join('')}</div><span>${day(d.day + 'T00:00:00Z').split(' ')[0]}</span></div>`;
+      const most = Math.max(0.01, ...days.map((d) => d.rewards_sol));   // the best day is 18 blocks tall, the rest are drawn against it
+      const bar = (d, i) => `<div class="bar${i === days.length - 1 ? ' today' : ''}"><span>${d.rewards_sol.toFixed(2)}</span><div class="stack">${Array.from({ length: Math.max(1, Math.round((d.rewards_sol / most) * 18)) }, (_, k) => `<i style="--k:${k + i * 2}"></i>`).join('')}</div><span>${day(d.day + 'T00:00:00Z').split(' ')[0]}</span></div>`;
       const wish = (x) => `
         <li${about(x.parts)}>
           <div><b>${esc(x.part)}</b><span>${esc(x.detail)}</span></div>
