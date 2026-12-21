@@ -1,6 +1,7 @@
 """Blender: pose, materials, light and cameras for the drawing of Instar's body.
 
     blender -b -P render.py -- out/instar_body.glb out/meta.json out/instar_shell.obj out/render [--final] [--views hero,front] [--pose stand|stride] [--armor bone]
+    blender -b -P render.py -- out/instar_body.glb out/meta.json out/instar_shell.obj out/render --armor bone --alive out/alive
 
 Materials go by the first field of each part name (material__link__name), the pose by the second.
 """
@@ -494,5 +495,126 @@ def shoot(name):
     print("wrote", scene.render.filepath)
 
 
-for v in VIEWS:
-    shoot(v)
+# ---------------------------------------------------------------- alive: the head turning, for the home page
+ALIVE = opt("--alive", None)
+
+
+def alive(out):
+    """The body from the front with its head at every angle of a sweep, cut to the part of the picture that changes,
+    and the same sweep again with nothing lit but its own lenses. The page puts them together."""
+    from bpy_extras.object_utils import world_to_camera_view
+
+    out.mkdir(parents=True, exist_ok=True)
+    W, H = [int(v) for v in opt("--size", "1440x1800").split("x")]
+    STEP, HALF = float(opt("--step", "2.5")), int(opt("--half", "21"))
+    only = [int(v) for v in opt("--only", "").split(",") if v]
+    loc, tgt = Vector((2.467, -1.098, 0.80)), Vector((0.0, -0.005, 0.665))
+    cd = bpy.data.cameras.new("home")
+    cam = bpy.data.objects.new("home", cd)
+    scene.collection.objects.link(cam)
+    cam.location = loc
+    cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+    cd.lens, cd.sensor_width = 135, 36
+    cd.clip_start, cd.clip_end = 0.05, 60
+    scene.camera = cam
+    scene.render.resolution_x, scene.render.resolution_y = W, H
+    scene.render.image_settings.color_mode = "RGBA"
+    cove.visible_camera = False
+    head = [o for o in meshes if TAGS.get(o) and TAGS[o][1] == "head"]
+    rest = {o: o.matrix_world.copy() for o in head}
+    pivot = LIFT @ M["torso"] @ Matrix.Translation(Vector(next(j for j in meta["joints"] if j["name"] == "neck")["pos"]))
+    a0 = ang.get("neck", 0.0)
+    look = math.degrees(math.atan2(loc.y, loc.x) - ang.get("waist", 0.0))   # the neck angle that faces the camera
+    yaws = [look + STEP * i for i in range(-HALF, HALF + 1)]
+
+    def turn(deg):
+        d = pivot @ Matrix.Rotation(math.radians(deg) - a0, 4, "Z") @ pivot.inverted()
+        for o in head:
+            o.matrix_world = d @ rest[o]
+        bpy.context.view_layer.update()
+
+    xs, ys = [], []
+    for y in yaws:
+        turn(y)
+        for o in head:
+            for c in o.bound_box:
+                v = world_to_camera_view(scene, cam, o.matrix_world @ Vector(c))
+                xs.append(v.x)
+                ys.append(v.y)
+    w_, h_ = max(xs) - min(xs), max(ys) - min(ys)
+    x0 = max(0, int((min(xs) - 0.16 * w_) * W) // 2 * 2)
+    x1 = min(W, -(-int((max(xs) + 0.16 * w_) * W) // 2) * 2)
+    y1 = min(H, -(-int((max(ys) + 0.04 * h_) * H) // 2) * 2)      # counted from the bottom, as Blender does
+    y0 = max(0, int((min(ys) - 0.62 * h_) * H) // 2 * 2)
+    mid = world_to_camera_view(scene, cam, pivot @ Vector((0, 0, 0.068)))
+    info = {"w": W, "h": H, "cut": {"x": x0, "y": H - y1, "w": x1 - x0, "h": y1 - y0}, "step": STEP, "frames": len(yaws),
+            "front": HALF, "head": {"x": round(mid.x * W, 1), "y": round((1 - mid.y) * H, 1)}}
+    (out / "alive.json").write_text(json.dumps(info))
+    print("alive:", info)
+
+    def cut(on):
+        scene.render.use_border = scene.render.use_crop_to_border = on
+        scene.render.border_min_x, scene.render.border_max_x = x0 / W, x1 / W
+        scene.render.border_min_y, scene.render.border_max_y = y0 / H, y1 / H
+
+    def render(name):
+        scene.render.filepath = str(out / name)
+        bpy.ops.render.render(write_still=True)
+
+    # 1. the body with the head out of sight, still casting its shadow
+    scene.render.film_transparent = True
+    if not only:
+        turn(look)
+        for o in head:
+            o.visible_camera = False
+        cut(False)
+        scene.cycles.samples = 220
+        render("base.png")
+        for o in head:
+            o.visible_camera = True
+    # 2. the head at each angle
+    cut(True)
+    scene.cycles.samples = 130
+    for i, y in enumerate(yaws):
+        if only and i not in only:
+            continue
+        turn(y)
+        render(f"h{i:02d}.png")
+    # 3. the same with the studio dark and the lenses lit
+    for o in scene.objects:
+        if o.type == "LIGHT":
+            o.hide_render = True
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.0
+    scene.render.film_transparent = False
+    scene.render.image_settings.color_mode = "RGB"
+    scene.view_settings.view_transform, scene.view_settings.look = "Standard", "None"   # the orange stays orange
+    glow = float(opt("--glow", "1.25"))
+    lit, b_lit = principled("lens lit", (0.02, 0.004, 0.001), 0.3)
+    b_lit.inputs["Emission Color"].default_value = (*ORANGE, 1.0)
+    b_lit.inputs["Emission Strength"].default_value = glow
+    tip, b_tip = principled("tip lit", ORANGE, 0.42)
+    b_tip.inputs["Emission Color"].default_value = (*ORANGE, 1.0)
+    b_tip.inputs["Emission Strength"].default_value = glow * 0.8
+    b_visor = m_visor.node_tree.nodes["Principled BSDF"]          # the band itself glows a little from behind
+    b_visor.inputs["Emission Color"].default_value = (*ORANGE, 1.0)
+    b_visor.inputs["Emission Strength"].default_value = glow * 0.006
+    for o in head:
+        if TAGS[o][0] == "lens":
+            o.data.materials.clear()
+            o.data.materials.append(lit)
+        elif TAGS[o][0] == "accent":
+            o.data.materials.clear()
+            o.data.materials.append(tip)
+    scene.cycles.samples = 260
+    for i, y in enumerate(yaws):
+        if only and i not in only:
+            continue
+        turn(y)
+        render(f"g{i:02d}.png")
+
+
+if ALIVE:
+    alive(Path(ALIVE).resolve())
+else:
+    for v in VIEWS:
+        shoot(v)

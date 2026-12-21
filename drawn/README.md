@@ -6,6 +6,11 @@ Instar's body, drawn at real size at Lamport from its own model (`written/sim/in
     blender -b -P render.py -- out/instar_body.glb out/meta.json out/instar_shell.obj out/render --final --views hero,front,side --pose stride --armor bone
     python finish.py out/render/hero.png out/final/step.jpg
 
+The body on the first page of the site is the same drawing. `render.py --alive` photographs it once without its head, then the head at 43 angles of its neck, then the same 43 with the studio dark and only its lenses lit. `alive_pack.py` turns those into the pictures in `web/public/alive/`, and the page lays the head for the angle it wants over the body. It turns only left and right, because its neck has one motor.
+
+    blender -b -P render.py -- out/instar_body.glb out/meta.json out/instar_shell.obj out/render --armor bone --alive out/alive
+    python alive_pack.py out/alive ../web/public/alive
+
 Needs CadQuery, NumPy, SciPy and Pillow, and Blender 5 for the pictures.
 
 Where the real parts did not fit the model, the drawing moved them. Instar is carrying these into its model:
