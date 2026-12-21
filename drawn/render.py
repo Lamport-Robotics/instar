@@ -464,10 +464,14 @@ SHOTS = {
     "foot": ((0.86, -0.66, 0.22), (0.04, -0.03, 0.09), 85, 5.6, False, None),
     "hand": ((0.72, -0.98, 0.43), (0.05, -0.215, 0.345), 85, 5.6, False, None),
     "legs": ((1.9, -1.25, 0.40), (0.02, 0.0, 0.27), 100, 8.0, True, None),
+    # tall frames for a phone screen, with room under the feet
+    "v_hero": ((3.0, -1.75, 0.66), (0.0, 0.0, 0.39), 92, 8.0, True, None),
+    "v_head": ((2.6, 0.0, 0.84), (0.0, 0.0, 0.775), 180, 5.6, True, None),
+    "v_legs": ((1.9, -1.25, 0.16), (0.02, 0.0, 0.25), 90, 8.0, True, None),
 }
 
 
-def shoot(name):
+def shoot(name, suffix=""):
     loc, tgt, lens, fstop, portrait, ortho = SHOTS[name]
     cd = bpy.data.cameras.new(name)
     cam = bpy.data.objects.new(name, cd)
@@ -489,10 +493,45 @@ def shoot(name):
         scene.render.resolution_x, scene.render.resolution_y = (2000, 2500) if FINAL else (1120, 1400)
     else:
         scene.render.resolution_x, scene.render.resolution_y = (2400, 1600) if FINAL else (1500, 1000)
+    if "--size" in argv:
+        scene.render.resolution_x, scene.render.resolution_y = [int(v) for v in opt("--size", "").split("x")]
     scene.camera = cam
-    scene.render.filepath = str(OUT / f"{name}{'' if FINAL else '_p'}.png")
+    if "--alpha" in argv:      # the body alone, with nothing behind it
+        scene.render.film_transparent = True
+        scene.render.image_settings.color_mode = "RGBA"
+        cove.visible_camera = False
+    scene.render.filepath = str(OUT / f"{name}{suffix}{'' if FINAL else '_p'}.png")
     bpy.ops.render.render(write_still=True)
     print("wrote", scene.render.filepath)
+
+
+def lights_out():
+    """Nothing lit but what the body lights itself: its lenses and its orange marks."""
+    for o in scene.objects:
+        if o.type == "LIGHT":
+            o.hide_render = True
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.0
+    scene.view_settings.view_transform, scene.view_settings.look = "Standard", "None"
+    glow = float(opt("--glow", "1.25"))
+    lit, b_lit = principled("lens lit", (0.02, 0.004, 0.001), 0.3)
+    b_lit.inputs["Emission Color"].default_value = (*ORANGE, 1.0)
+    b_lit.inputs["Emission Strength"].default_value = glow
+    tip, b_tip = principled("tip lit", ORANGE, 0.42)
+    b_tip.inputs["Emission Color"].default_value = (*ORANGE, 1.0)
+    b_tip.inputs["Emission Strength"].default_value = glow * 0.8
+    b_visor = m_visor.node_tree.nodes["Principled BSDF"]
+    b_visor.inputs["Emission Color"].default_value = (*ORANGE, 1.0)
+    b_visor.inputs["Emission Strength"].default_value = glow * 0.006
+    for o in list(TAGS):
+        if o.type != "MESH":
+            continue
+        if TAGS[o][0] == "lens":
+            o.data.materials.clear()
+            o.data.materials.append(lit)
+        elif TAGS[o][0] == "accent":
+            o.data.materials.clear()
+            o.data.materials.append(tip)
+    scene.cycles.samples = 260
 
 
 # ---------------------------------------------------------------- alive: the head turning, for the home page
@@ -613,8 +652,63 @@ def alive(out):
         render(f"g{i:02d}.png")
 
 
+# ---------------------------------------------------------------- moves: the camera travelling, one picture per frame
+MOVES = {
+    #          seconds  from and to: (degrees round from the front, distance, height, height looked at, lens)
+    "m_hero": (4.75, (36.0, 3.88, 0.68, 0.39, 92), (26.0, 3.18, 0.63, 0.42, 92)),
+    "m_legs": (3.25, (41.0, 2.35, 0.15, 0.25, 90), (27.0, 2.15, 0.20, 0.26, 90)),
+    "m_wake": (6.25, (33.0, 3.62, 0.67, 0.39, 92), (15.0, 3.05, 0.60, 0.42, 92)),
+    "m_feet": (2.00, (38.0, 2.30, 0.16, 0.25, 90), (30.0, 2.20, 0.19, 0.26, 90)),
+}
+
+
+def move(name, first=None, tail=""):
+    seconds, a, b = MOVES[name]
+    n = int(round(seconds * 24))
+    cd = bpy.data.cameras.new(name + tail)
+    cam = bpy.data.objects.new(name + tail, cd)
+    scene.collection.objects.link(cam)
+    cd.sensor_width = 36
+    cd.clip_start, cd.clip_end = 0.05, 60
+    cd.dof.use_dof = True
+    cd.dof.aperture_fstop = 8.0
+    scene.camera = cam
+    scene.render.resolution_x, scene.render.resolution_y = 1080, 1920
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 96
+    scene.render.use_persistent_data = True
+    scene.cycles.samples = int(opt("--samples", "64"))
+    frames = range(n if first is None else first)
+    if "--ends" in argv:
+        frames = (0, n - 1)
+    for i in frames:
+        u = i / (n - 1)
+        az, dist, h, tz, lens = (a[k] + (b[k] - a[k]) * u for k in range(5))
+        loc = Vector((dist * math.cos(math.radians(az)), -dist * math.sin(math.radians(az)), h))
+        tgt = Vector((0.0, 0.0, tz))
+        cam.location = loc
+        cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+        cd.lens = lens
+        cd.dof.focus_distance = (tgt - loc).length
+        scene.render.filepath = str(OUT / (name + tail) / f"{i + 1:04d}.jpg")
+        bpy.ops.render.render(write_still=True)
+    print("moved", name + tail, len(frames))
+
+
 if ALIVE:
     alive(Path(ALIVE).resolve())
+elif "--move" in argv:
+    for m in opt("--move", "").split(","):
+        move(m)
+    if "--lit-move" in argv:      # the opening frames of a move again in the dark
+        lights_out()
+        for spec in opt("--lit-move", "").split(","):
+            m, k = spec.split(":")
+            move(m, int(k), "_lit")
 else:
     for v in VIEWS:
         shoot(v)
+    if "--lit" in argv:        # the same frames again in the dark
+        lights_out()
+        for v in opt("--lit", "").split(","):
+            shoot(v, "_lit")

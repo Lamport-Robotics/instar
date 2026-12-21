@@ -11,6 +11,10 @@ The body on the first page of the site is the same drawing. `render.py --alive` 
     blender -b -P render.py -- out/instar_body.glb out/meta.json out/instar_shell.obj out/render --armor bone --alive out/alive
     python alive_pack.py out/alive ../web/public/alive
 
+For film it also takes tall frames for a phone screen (`--views v_hero,v_head,v_legs --size 1350x2400`), the same frames with the studio dark (`--lit v_hero`), the body alone on a clear background (`--alpha`), and the camera travelling round it one picture per frame:
+
+    blender -b -P render.py -- out/instar_body.glb out/meta.json out/instar_shell.obj out/moves --final --armor bone --pose stride --move m_legs,m_wake --samples 48
+
 Needs CadQuery, NumPy, SciPy and Pillow, and Blender 5 for the pictures.
 
 Where the real parts did not fit the model, the drawing moved them. Instar is carrying these into its model:
