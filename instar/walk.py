@@ -4,6 +4,7 @@
     python -m instar.walk written/sim/instar.xml --out out/try --smoke      # seconds, on anything: proves the loop
     python -m instar.walk written/sim/instar.xml --out out/soft --cap 0.6   # the same, with knees and ankles held to 60% of their peak
     python -m instar.walk written/sim/instar.xml --play out/walk/policy.json    # walk a saved policy, learn nothing
+    python -m instar.walk written/sim/instar.xml --play out/walk/policy.json --cap 0.4   # the same walk, knees and ankles held to 40%
 
 MJX runs thousands of copies of the body at once and PPO (Brax) learns from all of them. The policy sees
 what the body will be able to sense: how it is turning, which way is down, how far it has turned from
@@ -17,7 +18,10 @@ its walk is measured: a walk that still works then leaves the rest of the motor 
 
 While it learns only the soles touch the floor and the legs pass through each other; a penalty keeps the
 feet apart instead. What comes out is then walked on the file as it was written, legs colliding, on plain
-MuJoCo. That walk is the one report.json measures.
+MuJoCo. That walk is the one report.json measures. For each motor it gives the most torque and speed it
+reached, the share of the time it gave more than 40% of its peak, and the longest single stretch it spent
+there. A walk learned with more than that is then walked again with the knees and ankles held to 40%,
+without learning it again, to see what is left of it.
 
     policy.json   the network and everything needed to run it; numpy is enough
     report.json   the walk measured, and how the learning went
@@ -41,6 +45,7 @@ LIFT = 0.05                 # m a swinging sole should clear
 DOWN = 0.006                # m: a sole this close to the floor is on it
 LEGS = ("hip_", "knee_", "ankle_")
 CAPPED = ("knee_", "ankle_")  # the motors --cap holds back
+MARGIN = 0.4                # the share of its peak a motor is meant to stay under; the measurements say how long it spent past it
 SEEN = "turning(3) down(3) turned from the way asked, rad(1) asked speed(1) step clock sin cos(2) joint angles from the pose(n) joint speeds*0.05(n) last answer(legs)"
 
 
@@ -268,12 +273,13 @@ def answer(doc, obs):
     return np.tanh(x[: len(doc["legs"])])
 
 
-def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None):
-    """Walks a saved policy on a file with plain MuJoCo and measures what happens."""
+def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN):
+    """Walks a saved policy on a file with plain MuJoCo and measures what happens. With cap under 1 the knee
+    and ankle motors give no more than that share of their peak, whatever the walk was learned with."""
     mo = motors(m)
     if mo["names"] != doc["joints"]:
         raise SystemExit("this policy was learned on other motors than this file has")
-    mo["limit"] = np.array(doc.get("limit_nm", mo["peak"]))  # the torque it learned with is the torque it walks with
+    mo["limit"] = np.minimum(np.array(doc.get("limit_nm", mo["peak"])), capped(mo, cap)["limit"])  # the torque it learned with, or less
     faces = doc["format"] != "instar-walk/1"                  # the first walks were not told which way they faced
     kp, pose, legs = np.array(doc["kp"]), np.array(doc["pose"]), np.array(doc["legs"])
     foot, corners = soles(m)
@@ -285,6 +291,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None):
     mean, std = np.array(doc["mean"]), np.array(doc["std"])
     step, last = FRAMES * DT, np.zeros(len(legs))
     used, spun = np.zeros(m.nu), np.zeros(m.nu)
+    past, run, longest, ticks = np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), 0
     was_on, landings, heights, tilt, fell_at = np.array([True, True]), [[], []], [], 0.0, None
     renderer, frames = None, []
     if gif:
@@ -314,6 +321,9 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None):
             d.ctrl[:] = torque(np, mo, target, d.qpos[mo["q"]], d.qvel[mo["v"]], kp)
             mujoco.mj_step(m, d)
             used, spun = np.maximum(used, np.abs(d.ctrl)), np.maximum(spun, np.abs(d.qvel[mo["v"]]))
+            over = np.abs(d.ctrl) > margin * mo["peak"]
+            past, run, ticks = past + over, np.where(over, run + 1, 0), ticks + 1
+            longest = np.maximum(longest, run)
         on = feet(np, d.geom_xpos[foot], d.geom_xmat[foot], corners)[0] < DOWN
         for f in range(2):
             if on[f] and not was_on[f]:
@@ -335,8 +345,10 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None):
         kind = n.rsplit("_", 1)[0] if n.endswith(("_l", "_r")) else n
         torque_share = float(used[i] / mo["peak"][i])
         speed_share = float(spun[i] / mo["w0"][i]) if np.isfinite(mo["w0"][i]) else None
-        old = kinds.get(kind, {"torque": 0.0, "speed": None})
-        kinds[kind] = {"torque": round(max(old["torque"], torque_share), 3), "speed": None if speed_share is None else round(max(old["speed"] or 0.0, speed_share), 3)}
+        old = kinds.get(kind, {"torque": 0.0, "speed": None, "past": 0.0, "long": 0.0})
+        kinds[kind] = {"torque": round(max(old["torque"], torque_share), 3), "speed": None if speed_share is None else round(max(old["speed"] or 0.0, speed_share), 3),
+                       "past": round(max(old["past"], float(past[i] / max(1, ticks))), 3), "long": round(max(old["long"], float(longest[i] * DT)), 3)}
+    held = [mo["limit"][i] / mo["peak"][i] for i, n in enumerate(mo["names"]) if n.startswith(CAPPED)]
     rep = {
         "asked_mps": ask, "seconds": round(lasted, 2), "fell_at_s": fell_at,
         "forward_m": round(float(d.qpos[0] - doc["start"][0]), 3), "sideways_m": round(float(d.qpos[1] - doc["start"][1]), 3),
@@ -345,6 +357,8 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None):
         "height_m": round(float(np.mean(heights)), 3), "most_tilt_deg": round(tilt, 1),
         "steps": len(landings[0]) + len(landings[1]), "stride_m": round(float(np.mean(strides)), 3) if strides else None,
         "share_of_peak_torque": {k: v["torque"] for k, v in kinds.items()}, "share_of_no_load_speed": {k: v["speed"] for k, v in kinds.items()},
+        "knees_and_ankles_held_to": round(float(min(held)), 3) if held else 1.0, "margin": margin,
+        "share_of_time_past_margin": {k: v["past"] for k, v in kinds.items()}, "longest_s_past_margin": {k: v["long"] for k, v in kinds.items()},
     }
     if frames and gif:
         from PIL import Image
@@ -407,10 +421,13 @@ def learn(a, mujoco):
     except Enough:
         print(f"stopped at {a.minutes:g} minutes, keeping what it had learned by then")
     doc = save(out, kept["params"], mo, pose, qpos0, hidden, kept["steps"])
-    rep = {"walks": [play(mujoco, written, doc, ask=v, gif=out / "walk.gif" if v == a.ask else None) for v in sorted({SPEEDS[0], a.ask, SPEEDS[1]})]}
+    asked = sorted({SPEEDS[0], a.ask, SPEEDS[1]})
+    rep = {"walks": [play(mujoco, written, doc, ask=v, gif=out / "walk.gif" if v == a.ask else None) for v in asked]}
+    if a.cap > MARGIN:
+        rep["held_to_margin"] = [play(mujoco, written, doc, ask=v, cap=MARGIN) for v in asked]
     rep.update(learned_steps=int(kept["steps"]), copies=a.envs, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
     (out / "report.json").write_text(json.dumps(rep, indent=1))
-    for walk in rep["walks"]:
+    for walk in rep["walks"] + rep.get("held_to_margin", []):
         print(json.dumps(walk))
 
 
@@ -422,7 +439,8 @@ def main():
     ap.add_argument("--envs", type=int, default=4096, help="copies of the body walking at once")
     ap.add_argument("--minutes", type=float, default=0, help="stop learning after this long and keep what there is")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--cap", type=float, default=1.0, help="the share of its peak torque a knee or ankle motor may give, 0.6 for 60%%")
+    ap.add_argument("--cap", type=float, default=1.0, help="the share of its peak torque a knee or ankle motor may give, 0.6 for 60%%; with --play it holds a saved walk back")
+    ap.add_argument("--margin", type=float, default=MARGIN, help="with --play: the share of its peak past which a motor's time is counted")
     ap.add_argument("--ask", type=float, default=0.3, help="m/s the finished walk is asked for")
     ap.add_argument("--smoke", action="store_true", help="a few seconds of learning, to see that everything runs")
     ap.add_argument("--play", help="a policy.json: walk it on the model and print the measurements")
@@ -433,7 +451,7 @@ def main():
         raise SystemExit("pip install mujoco")
     if a.play:
         doc = json.loads(Path(a.play).read_text())
-        print(json.dumps(play(mujoco, mujoco.MjModel.from_xml_path(a.model), doc, ask=a.ask, gif=Path(a.out) / "walk.gif" if a.out != "out/walk" else None), indent=1))
+        print(json.dumps(play(mujoco, mujoco.MjModel.from_xml_path(a.model), doc, ask=a.ask, gif=Path(a.out) / "walk.gif" if a.out != "out/walk" else None, cap=a.cap, margin=a.margin), indent=1))
         return
     try:
         learn(a, mujoco)
