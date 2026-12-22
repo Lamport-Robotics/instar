@@ -1,0 +1,55 @@
+{
+ "segments": {
+  "proximal": {
+   "size_mm": [
+    38.0,
+    13.0,
+    11.0
+   ],
+   "volume_mm3": 3532.5,
+   "solids": 1
+  },
+  "middle": {
+   "size_mm": [
+    29.0,
+    13.0,
+    11.0
+   ],
+   "volume_mm3": 2259.6,
+   "solids": 1
+  },
+  "distal": {
+   "size_mm": [
+    20.5,
+    13.0,
+    11.0
+   ],
+   "volume_mm3": 1605.4,
+   "solids": 1
+  }
+ },
+ "checks": {
+  "curl_sign": 1.0,
+  "straight_overlap_mm3": 0.0,
+  "curl_0_90_worst_overlap_mm3": 0.0,
+  "curl_worst_at_deg": null,
+  "backward_stop_deg": 3.4
+ },
+ "spool": {
+  "size_mm": [
+   11.0,
+   11.0,
+   7.5
+  ],
+  "volume_mm3": 427.6,
+  "solids": 1
+ },
+ "plate_mm": [
+  116.51,
+  53.0,
+  11.01
+ ],
+ "one_finger_cm3": 7.4,
+ "one_finger_g_petg": 9.4,
+ "one_finger_g_pa_cf": 8.9
+}

@@ -27,6 +27,8 @@ https://instar.lamportrobotics.com
 
 `drawn/` is the body drawn at real size at Lamport, from the model in `written/` and the real size of every part Instar chose: the parts inside, the covers, the hands and the feet. The pictures are on the Body page of the site. The mind is shown the same pictures: once when a drawing is new, and again whenever it asks to look.
 
+`print/` is what goes to the printer. Instar's drawings in `written/sim/` are programs that write OpenSCAD text. `print/scad2cq.py` reads the small part of that language they use, and `print/build_finger.py` builds the parts as solids, checks that the knuckles clear each other from straight to fully curled, and writes the files. `print/finger-v3/` is its index finger and the spool that winds its tendon, as STL and STEP, with the notes for the print shop. These are the files for the first print.
+
 The mind's instructions live in `instar/prompt.md`, which is not in the repository. `prompt.example.md` shows the shape.
 
 ## what it does by itself

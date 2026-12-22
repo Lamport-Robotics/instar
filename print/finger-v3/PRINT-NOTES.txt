@@ -1,0 +1,32 @@
+INSTAR index finger, version 3, and tendon spool, version 1
+All files are in millimetres. Do not scale.
+
+FILES
+  finger_proximal.stl   38.0 x 13.0 x 11.0 mm
+  finger_middle.stl     29.0 x 13.0 x 11.0 mm
+  finger_distal.stl     20.5 x 13.0 x 11.0 mm
+  spool.stl             11.0 mm across, 7.5 mm tall
+  plate_3_fingers_3_spools.stl   everything above three times on one plate, 117 x 53 mm
+
+QUANTITY
+  3 of each part (or the plate file once).
+
+PRINT
+  FDM, 0.4 mm nozzle or smaller.
+  Layer height 0.12 mm.
+  100% infill.
+  Material: carbon fibre nylon (PA-CF / PAHT-CF) if you have it. Otherwise PETG. PLA is fine for a fit test.
+  Orientation: the designer's preference is each finger part on its long side face, so the pin holes stand
+  upright, with supports. Flat on the palm face, as the files lie, is also acceptable.
+  Supports are fine anywhere, but the holes and the slot of each fork must come out clear.
+
+FEATURES THAT MUST COME OUT RIGHT
+  2.0 mm pin hole across each knuckle.
+  Two 1.0 mm channels along the length of each finger part.
+  0.3 mm gap on each side between a tongue and its fork. Please do not sand the knuckle faces.
+  3.8 mm bore in the spool, 2.5 mm deep.
+
+ALSO NEEDED
+  About 30 cm of 1.75 mm filament, any material. It is cut into the hinge pins.
+
+One finger is about 7.4 cm3, 9 g. The whole plate is about 30 g.
