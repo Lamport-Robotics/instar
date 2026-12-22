@@ -4,6 +4,7 @@ import { createField, createWipe } from './field.js';
 import { figure } from './figure.js';
 import { scramble, type, watch } from './fx.js';
 import { icons, mark } from './icons.js';
+import { simHtml, simStart } from './sim/page.js';
 
 const field = createField(document.getElementById('field'));
 const wipe = createWipe(document.getElementById('wipe'));
@@ -271,6 +272,7 @@ const views = {
           <span class="label">Trained in simulation</span>
           <p class="dim">${esc(t.note)}</p>
           <ul class="skills">${t.skills.map(skill).join('')}</ul>
+          ${t.skills.some((k) => k.state === 'done' && /walk/i.test(k.name)) ? '<a class="more" href="/sim" data-link>Watch it walk</a>' : ''}
         </div>
         <div class="cell" style="--d:.08s">
           <span class="label">What it has asked Lamport for</span>
@@ -324,6 +326,14 @@ const views = {
           f.layer(btn.dataset.layer);
         }),
       );
+    },
+  },
+
+  '/sim': {
+    band: 3,
+    html: () => simHtml(lines),
+    ready: () => {
+      figs.push(simStart(page));
     },
   },
 
@@ -636,7 +646,8 @@ async function load() {
     if (!was) {
       render();
       requestAnimationFrame(() => document.body.classList.remove('cold'));
-    } else if (shape(was) !== shape(next)) {
+    } else if (shape(was) !== shape(next) && location.pathname !== '/sim') {
+      // the simulation page shows nothing from the state, and drawing it again would stand the walk back at its start
       const box = page.querySelector('textarea');
       if (!(box && (box.value || document.activeElement === box))) soft();
     } else if (was.now.text !== next.now.text) {

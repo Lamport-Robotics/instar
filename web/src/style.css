@@ -463,3 +463,40 @@ canvas.figure { display: block; width: 100%; height: 100%; }
 .skills li > div { min-width: 0; }
 .code .read { margin: 6px 0 18px; padding-left: 20px; max-width: 78ch; color: var(--dim); font-size: 13px; line-height: 1.55; }
 .code .read li { padding: 3px 0; list-style: decimal; }
+
+/* the simulation: its model walking with its learned walk */
+.simp { display: grid; grid-template-columns: 300px 1fr 320px; min-height: var(--full); }
+.simp .cell { display: flex; flex-direction: column; gap: 16px; }
+.simp h1 { font-size: clamp(22px, 2.1vw, 30px); margin-top: 8svh; white-space: nowrap; }
+.simp > .cell:first-child, .simp > .cell:last-child { position: sticky; top: var(--top); height: var(--full); align-self: start; }
+.simp .simstage { position: sticky; top: var(--top); height: var(--full); align-self: start; padding: 18px var(--pad); }
+.simview { position: relative; flex: 1; min-height: 320px; margin: 0 calc(var(--pad) * -1); background: var(--bg); overflow: hidden; }
+.simview canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s var(--ease); touch-action: pan-y; outline: 0; -webkit-user-select: none; user-select: none; }
+.simview.on canvas { opacity: 1; }
+.simview::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--bg), transparent 9%, transparent 91%, var(--bg)); }
+.simnote { position: absolute; left: 0; right: 0; top: 50%; padding: 0 var(--pad); transform: translateY(-50%); text-align: center; color: var(--dim); }
+.simnote::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 9px; background: var(--hot); vertical-align: 2px; animation: simwait 1.1s steps(2, jump-none) infinite; }
+@keyframes simwait { to { opacity: .15; } }
+.ctl { display: flex; flex-direction: column; gap: 10px; }
+.simrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.simp .go { border: 0; height: 28px; }
+.simp .go:disabled, .simp .more:disabled { opacity: .35; cursor: default; }
+.simp .more { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.simp .loads li { cursor: default; }
+.simp .loads .cells i { transition: background .12s; }
+.simfacts .cell { min-height: 0; padding-bottom: 28px; }
+.simfacts .nums dd { font-size: 17px; }
+.simfacts .more { align-self: flex-start; }
+.simfacts .ask textarea { font-size: 13px; }
+@media (max-width: 1000px) {
+  .simp { grid-template-columns: 1fr 1fr; }
+  .simp .simstage { grid-column: 1 / -1; order: -1; position: static; height: 68svh; }
+  .simp > .cell:first-child, .simp > .cell:last-child { position: static; height: auto; }
+  .simp h1 { margin-top: 0; }
+}
+@media (max-width: 700px) {
+  .simp { grid-template-columns: 1fr; }
+  .simp .simstage { height: 64svh; }
+  .simview { min-height: 260px; }
+  .dock nav { gap: 11px; }
+}

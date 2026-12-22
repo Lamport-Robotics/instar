@@ -1,0 +1,490 @@
+{
+ "note": "the drawn body for the simulation page: metres, z up, soles on the floor",
+ "pelvis": [
+  0.0,
+  0.0,
+  0.494
+ ],
+ "lift": 0.01,
+ "joints": [
+  {
+   "name": "hip_yaw_l",
+   "parent": "pelvis",
+   "child": "hipyaw_l",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pos": [
+    0.0378,
+    0.0605,
+    0.4751
+   ]
+  },
+  {
+   "name": "hip_roll_l",
+   "parent": "hipyaw_l",
+   "child": "hiproll_l",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "pos": [
+    0.0378,
+    0.0605,
+    0.4751
+   ]
+  },
+  {
+   "name": "hip_pitch_l",
+   "parent": "hiproll_l",
+   "child": "thigh_l",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    0.0605,
+    0.4751
+   ]
+  },
+  {
+   "name": "knee_l",
+   "parent": "thigh_l",
+   "child": "shank_l",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    0.0605,
+    0.2671
+   ]
+  },
+  {
+   "name": "ankle_pitch_l",
+   "parent": "shank_l",
+   "child": "anklep_l",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    0.0605,
+    0.075
+   ]
+  },
+  {
+   "name": "ankle_roll_l",
+   "parent": "anklep_l",
+   "child": "foot_l",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "pos": [
+    0.0378,
+    0.0605,
+    0.075
+   ]
+  },
+  {
+   "name": "shoulder_pitch_l",
+   "parent": "torso",
+   "child": "shoulderp_l",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    0.1407,
+    0.7323
+   ]
+  },
+  {
+   "name": "shoulder_roll_l",
+   "parent": "shoulderp_l",
+   "child": "upper_l",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "pos": [
+    0.0378,
+    0.1407,
+    0.7323
+   ]
+  },
+  {
+   "name": "elbow_l",
+   "parent": "upper_l",
+   "child": "fore_l",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    0.1513,
+    0.5318
+   ]
+  },
+  {
+   "name": "wrist_l",
+   "parent": "fore_l",
+   "child": "hand_l",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pos": [
+    0.0,
+    0.1513,
+    0.3768
+   ]
+  },
+  {
+   "name": "hip_yaw_r",
+   "parent": "pelvis",
+   "child": "hipyaw_r",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pos": [
+    0.0378,
+    -0.0605,
+    0.4751
+   ]
+  },
+  {
+   "name": "hip_roll_r",
+   "parent": "hipyaw_r",
+   "child": "hiproll_r",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "pos": [
+    0.0378,
+    -0.0605,
+    0.4751
+   ]
+  },
+  {
+   "name": "hip_pitch_r",
+   "parent": "hiproll_r",
+   "child": "thigh_r",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    -0.0605,
+    0.4751
+   ]
+  },
+  {
+   "name": "knee_r",
+   "parent": "thigh_r",
+   "child": "shank_r",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    -0.0605,
+    0.2671
+   ]
+  },
+  {
+   "name": "ankle_pitch_r",
+   "parent": "shank_r",
+   "child": "anklep_r",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    -0.0605,
+    0.075
+   ]
+  },
+  {
+   "name": "ankle_roll_r",
+   "parent": "anklep_r",
+   "child": "foot_r",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "pos": [
+    0.0378,
+    -0.0605,
+    0.075
+   ]
+  },
+  {
+   "name": "shoulder_pitch_r",
+   "parent": "torso",
+   "child": "shoulderp_r",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    -0.1407,
+    0.7323
+   ]
+  },
+  {
+   "name": "shoulder_roll_r",
+   "parent": "shoulderp_r",
+   "child": "upper_r",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "pos": [
+    0.0378,
+    -0.1407,
+    0.7323
+   ]
+  },
+  {
+   "name": "elbow_r",
+   "parent": "upper_r",
+   "child": "fore_r",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "pos": [
+    0.0378,
+    -0.1513,
+    0.5318
+   ]
+  },
+  {
+   "name": "wrist_r",
+   "parent": "fore_r",
+   "child": "hand_r",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pos": [
+    0.0,
+    -0.1513,
+    0.3768
+   ]
+  },
+  {
+   "name": "waist",
+   "parent": "pelvis",
+   "child": "torso",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.639
+   ]
+  },
+  {
+   "name": "neck",
+   "parent": "torso",
+   "child": "head",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.7965
+   ]
+  }
+ ],
+ "rods": [
+  {
+   "a_link": "shank_l",
+   "a": [
+    -0.01,
+    0.0875,
+    0.115
+   ],
+   "b_link": "foot_l",
+   "b": [
+    -0.035,
+    0.0905,
+    0.059
+   ],
+   "r": 0.0032
+  },
+  {
+   "a_link": "shank_r",
+   "a": [
+    -0.01,
+    -0.0875,
+    0.115
+   ],
+   "b_link": "foot_r",
+   "b": [
+    -0.035,
+    -0.0905,
+    0.059
+   ],
+   "r": 0.0032
+  }
+ ],
+ "meshes": [
+  "anklep_l__graphite",
+  "anklep_l__metal",
+  "anklep_r__graphite",
+  "anklep_r__metal",
+  "foot_l__armor",
+  "foot_l__armor2",
+  "foot_l__blackmetal",
+  "foot_l__graphite",
+  "foot_l__metal",
+  "foot_l__rubber",
+  "foot_r__armor",
+  "foot_r__armor2",
+  "foot_r__blackmetal",
+  "foot_r__graphite",
+  "foot_r__metal",
+  "foot_r__rubber",
+  "fore_l__accent",
+  "fore_l__armor",
+  "fore_l__armor2",
+  "fore_l__blackmetal",
+  "fore_l__graphite",
+  "fore_l__metal",
+  "fore_r__accent",
+  "fore_r__armor",
+  "fore_r__armor2",
+  "fore_r__blackmetal",
+  "fore_r__graphite",
+  "fore_r__metal",
+  "hand_l__armor",
+  "hand_l__graphite",
+  "hand_l__metal",
+  "hand_l__rubber",
+  "hand_r__armor",
+  "hand_r__graphite",
+  "hand_r__metal",
+  "hand_r__rubber",
+  "head__accent",
+  "head__armor",
+  "head__blackmetal",
+  "head__graphite",
+  "head__lens",
+  "head__metal",
+  "head__visor",
+  "hiproll_l__armor",
+  "hiproll_l__graphite",
+  "hiproll_r__armor",
+  "hiproll_r__graphite",
+  "hipyaw_l__armor",
+  "hipyaw_l__armor2",
+  "hipyaw_l__blackmetal",
+  "hipyaw_l__graphite",
+  "hipyaw_l__metal",
+  "hipyaw_r__armor",
+  "hipyaw_r__armor2",
+  "hipyaw_r__blackmetal",
+  "hipyaw_r__graphite",
+  "hipyaw_r__metal",
+  "pelvis__armor",
+  "pelvis__armor2",
+  "pelvis__blackmetal",
+  "pelvis__graphite",
+  "pelvis__metal",
+  "shank_l__accent",
+  "shank_l__armor",
+  "shank_l__armor2",
+  "shank_l__blackmetal",
+  "shank_l__graphite",
+  "shank_l__metal",
+  "shank_r__accent",
+  "shank_r__armor",
+  "shank_r__armor2",
+  "shank_r__blackmetal",
+  "shank_r__graphite",
+  "shank_r__metal",
+  "shoulderp_l__accent",
+  "shoulderp_l__armor",
+  "shoulderp_l__blackmetal",
+  "shoulderp_l__graphite",
+  "shoulderp_l__metal",
+  "shoulderp_r__accent",
+  "shoulderp_r__armor",
+  "shoulderp_r__blackmetal",
+  "shoulderp_r__graphite",
+  "shoulderp_r__metal",
+  "thigh_l__accent",
+  "thigh_l__armor",
+  "thigh_l__armor2",
+  "thigh_l__blackmetal",
+  "thigh_l__graphite",
+  "thigh_l__metal",
+  "thigh_r__accent",
+  "thigh_r__armor",
+  "thigh_r__armor2",
+  "thigh_r__blackmetal",
+  "thigh_r__graphite",
+  "thigh_r__metal",
+  "torso__accent",
+  "torso__armor",
+  "torso__armor2",
+  "torso__blackmetal",
+  "torso__graphite",
+  "torso__metal",
+  "upper_l__accent",
+  "upper_l__armor",
+  "upper_l__armor2",
+  "upper_l__blackmetal",
+  "upper_l__graphite",
+  "upper_l__metal",
+  "upper_r__accent",
+  "upper_r__armor",
+  "upper_r__armor2",
+  "upper_r__blackmetal",
+  "upper_r__graphite",
+  "upper_r__metal"
+ ],
+ "triangles": 119979
+}
