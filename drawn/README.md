@@ -15,6 +15,10 @@ For film it also takes tall frames for a phone screen (`--views v_hero,v_head,v_
 
     blender -b -P render.py -- out/instar_body.glb out/meta.json out/instar_shell.obj out/moves --final --armor bone --pose stride --move m_legs,m_wake --samples 48
 
+`sim_pack.py` packs the same drawing for the simulation page: one light mesh for every link and kind of surface, and the joints the page turns them about.
+
+    blender -b -P sim_pack.py -- out/instar_body.glb out/meta.json out/instar_shell.obj ../web/src/sim
+
 Needs CadQuery, NumPy, SciPy and Pillow, and Blender 5 for the pictures.
 
 Where the real parts did not fit the model, the drawing moved them. Instar is carrying these into its model:
