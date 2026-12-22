@@ -1,0 +1,303 @@
+{
+ "walks": [
+  {
+   "asked_mps": 0.15,
+   "seconds": 20.0,
+   "fell_at_s": null,
+   "forward_m": 3.028,
+   "sideways_m": 0.033,
+   "speed_mps": 0.151,
+   "turned_deg": 0.2,
+   "height_m": 0.486,
+   "most_tilt_deg": 6.7,
+   "steps": 62,
+   "stride_m": 0.097,
+   "share_of_peak_torque": {
+    "hip_yaw": 0.23,
+    "hip_roll": 0.363,
+    "hip_pitch": 0.508,
+    "knee": 0.398,
+    "ankle_pitch": 0.4,
+    "ankle_roll": 0.4,
+    "waist": 0.091,
+    "shoulder_pitch": 0.071,
+    "shoulder_roll": 0.02,
+    "elbow": 0.009,
+    "wrist": 0.0,
+    "neck": 0.004
+   },
+   "share_of_no_load_speed": {
+    "hip_yaw": 0.018,
+    "hip_roll": 0.015,
+    "hip_pitch": 0.059,
+    "knee": 0.349,
+    "ankle_pitch": 0.173,
+    "ankle_roll": 0.11,
+    "waist": 0.008,
+    "shoulder_pitch": 0.015,
+    "shoulder_roll": 0.006,
+    "elbow": 0.002,
+    "wrist": 0.0,
+    "neck": 0.008
+   }
+  },
+  {
+   "asked_mps": 0.3,
+   "seconds": 20.0,
+   "fell_at_s": null,
+   "forward_m": 6.128,
+   "sideways_m": 0.028,
+   "speed_mps": 0.306,
+   "turned_deg": 0.2,
+   "height_m": 0.484,
+   "most_tilt_deg": 7.3,
+   "steps": 62,
+   "stride_m": 0.197,
+   "share_of_peak_torque": {
+    "hip_yaw": 0.296,
+    "hip_roll": 0.401,
+    "hip_pitch": 0.652,
+    "knee": 0.4,
+    "ankle_pitch": 0.4,
+    "ankle_roll": 0.4,
+    "waist": 0.111,
+    "shoulder_pitch": 0.075,
+    "shoulder_roll": 0.022,
+    "elbow": 0.005,
+    "wrist": 0.0,
+    "neck": 0.004
+   },
+   "share_of_no_load_speed": {
+    "hip_yaw": 0.022,
+    "hip_roll": 0.018,
+    "hip_pitch": 0.068,
+    "knee": 0.37,
+    "ankle_pitch": 0.174,
+    "ankle_roll": 0.124,
+    "waist": 0.01,
+    "shoulder_pitch": 0.017,
+    "shoulder_roll": 0.005,
+    "elbow": 0.002,
+    "wrist": 0.0,
+    "neck": 0.013
+   }
+  },
+  {
+   "asked_mps": 0.45,
+   "seconds": 20.0,
+   "fell_at_s": null,
+   "forward_m": 9.105,
+   "sideways_m": 0.12,
+   "speed_mps": 0.455,
+   "turned_deg": 0.7,
+   "height_m": 0.483,
+   "most_tilt_deg": 8.3,
+   "steps": 62,
+   "stride_m": 0.293,
+   "share_of_peak_torque": {
+    "hip_yaw": 0.297,
+    "hip_roll": 0.488,
+    "hip_pitch": 0.778,
+    "knee": 0.4,
+    "ankle_pitch": 0.4,
+    "ankle_roll": 0.4,
+    "waist": 0.121,
+    "shoulder_pitch": 0.08,
+    "shoulder_roll": 0.03,
+    "elbow": 0.008,
+    "wrist": 0.0,
+    "neck": 0.006
+   },
+   "share_of_no_load_speed": {
+    "hip_yaw": 0.025,
+    "hip_roll": 0.019,
+    "hip_pitch": 0.074,
+    "knee": 0.364,
+    "ankle_pitch": 0.155,
+    "ankle_roll": 0.132,
+    "waist": 0.011,
+    "shoulder_pitch": 0.019,
+    "shoulder_roll": 0.007,
+    "elbow": 0.003,
+    "wrist": 0.0,
+    "neck": 0.014
+   }
+  }
+ ],
+ "learned_steps": 162529280,
+ "copies": 4096,
+ "minutes": 51.5,
+ "device": "cuda:0",
+ "curve": [
+  {
+   "steps": 0,
+   "reward": 16.339,
+   "stayed_up_s": 16.52,
+   "speed_mps": -0.006,
+   "in_step": 0.548,
+   "turned_deg": 6.7,
+   "hardest_share": 0.24,
+   "minutes": 4.4
+  },
+  {
+   "steps": 10158080,
+   "reward": 30.167,
+   "stayed_up_s": 19.4,
+   "speed_mps": 0.249,
+   "in_step": 0.601,
+   "turned_deg": 1.1,
+   "hardest_share": 0.475,
+   "minutes": 9.7
+  },
+  {
+   "steps": 20316160,
+   "reward": 36.32,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.291,
+   "in_step": 0.875,
+   "turned_deg": 1.2,
+   "hardest_share": 0.417,
+   "minutes": 13.3
+  },
+  {
+   "steps": 30474240,
+   "reward": 37.245,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.312,
+   "in_step": 0.908,
+   "turned_deg": 0.8,
+   "hardest_share": 0.412,
+   "minutes": 16.0
+  },
+  {
+   "steps": 40632320,
+   "reward": 37.676,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.3,
+   "in_step": 0.926,
+   "turned_deg": 0.7,
+   "hardest_share": 0.411,
+   "minutes": 18.8
+  },
+  {
+   "steps": 50790400,
+   "reward": 37.926,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.289,
+   "in_step": 0.939,
+   "turned_deg": 0.6,
+   "hardest_share": 0.407,
+   "minutes": 21.5
+  },
+  {
+   "steps": 60948480,
+   "reward": 38.068,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.299,
+   "in_step": 0.944,
+   "turned_deg": 0.6,
+   "hardest_share": 0.404,
+   "minutes": 24.2
+  },
+  {
+   "steps": 71106560,
+   "reward": 38.25,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.286,
+   "in_step": 0.953,
+   "turned_deg": 0.7,
+   "hardest_share": 0.405,
+   "minutes": 26.9
+  },
+  {
+   "steps": 81264640,
+   "reward": 38.287,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.297,
+   "in_step": 0.955,
+   "turned_deg": 0.6,
+   "hardest_share": 0.41,
+   "minutes": 29.6
+  },
+  {
+   "steps": 91422720,
+   "reward": 38.387,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.3,
+   "in_step": 0.963,
+   "turned_deg": 0.6,
+   "hardest_share": 0.407,
+   "minutes": 32.3
+  },
+  {
+   "steps": 101580800,
+   "reward": 38.46,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.299,
+   "in_step": 0.969,
+   "turned_deg": 0.7,
+   "hardest_share": 0.407,
+   "minutes": 35.1
+  },
+  {
+   "steps": 111738880,
+   "reward": 38.548,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.287,
+   "in_step": 0.969,
+   "turned_deg": 0.6,
+   "hardest_share": 0.401,
+   "minutes": 37.8
+  },
+  {
+   "steps": 121896960,
+   "reward": 38.48,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.301,
+   "in_step": 0.968,
+   "turned_deg": 0.7,
+   "hardest_share": 0.408,
+   "minutes": 40.5
+  },
+  {
+   "steps": 132055040,
+   "reward": 38.519,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.291,
+   "in_step": 0.971,
+   "turned_deg": 0.8,
+   "hardest_share": 0.41,
+   "minutes": 43.2
+  },
+  {
+   "steps": 142213120,
+   "reward": 38.517,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.3,
+   "in_step": 0.974,
+   "turned_deg": 0.7,
+   "hardest_share": 0.411,
+   "minutes": 45.9
+  },
+  {
+   "steps": 152371200,
+   "reward": 38.516,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.302,
+   "in_step": 0.972,
+   "turned_deg": 0.6,
+   "hardest_share": 0.408,
+   "minutes": 48.6
+  },
+  {
+   "steps": 162529280,
+   "reward": 38.64,
+   "stayed_up_s": 20.0,
+   "speed_mps": 0.295,
+   "in_step": 0.976,
+   "turned_deg": 0.6,
+   "hardest_share": 0.405,
+   "minutes": 51.3
+  }
+ ]
+}
