@@ -652,6 +652,9 @@ def brief(record, snap, unread, mode="work", letters=None, can=(), pics=None, fr
             later = at_now.get(v["path"], 0) > v["n"]
             lines += [f"{v['path']}, version {v['n']}, read {v['at'][:16].replace('T', ' ')}." + (f" The file is now at version {at_now[v['path']]}." if later else "") + (f" {v['note']}" if v.get("note") else "")]
             lines += [f"- {p}" for p in v["points"]]
+    if record.get("lamport"):      # what Lamport tells it outside a review: facts and proposals, for it to decide on
+        lines += ["", "FROM LAMPORT, newest first. Facts and proposals from the people who are your hands. They are true as far as Lamport knows. What you do with them is yours to decide."]
+        lines += [f"- {n['at'][:10]}, {n['title']}. {n['text']}" for n in record["lamport"][:3]]
     lines += ["", "YOUR PLAN"] + ([f"- [{s['state']}] {s['step']}" for s in record["plan"]] or ["- none yet. Make one."])
     lines += ["", "YOUR NOTES", record["notes"] or "(empty)"]
     lines += ["", "YOUR LAST JOURNAL ENTRIES, newest first"] + ([f"- {e['at'][:16]} {e['kind']}: {e['text']}" + (f" Verdict: {e['verdict']}" if e.get("verdict") else "") for e in record["journal"][:8]] or ["- none. You have written nothing yet: say who you are and what you are about to do, then start."])
