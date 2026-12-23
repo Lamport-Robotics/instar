@@ -34,6 +34,8 @@ The site's `/sim` page runs that second walk live in the visitor's browser. `tra
 
 `print/` is what goes to the printer. Instar's drawings in `written/sim/` are programs that write OpenSCAD text. `print/scad2cq.py` reads the small part of that language they use, and `print/build_finger.py` builds the parts as solids, checks that the knuckles clear each other from straight to fully curled, and writes the files. `print/finger-v3/` is its index finger and the spool that winds its tendon, as STL and STEP, with the notes for the print shop. These are the files for the first print.
 
+`draw/` is the drawing page, at `/draw` on the site. A visitor draws on their table with a finger, on the screen or in the air in front of the camera, and the drawing gets up and moves. The lines are kept in a sketchbook in the order they were drawn, with the name the drawing was given. The camera picture stays on the visitor's device. It is what the hands will later learn to draw from; nothing has been learned from it yet. It runs as its own small server, see `draw/README.md`.
+
 The mind's instructions live in `instar/prompt.md`, which is not in the repository. `prompt.example.md` shows the shape.
 
 ## what it does by itself
