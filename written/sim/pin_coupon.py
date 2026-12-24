@@ -1,4 +1,4 @@
-"""Pin and spring test piece for my finger knuckles, version 3.
+"""Pin and spring test piece for my finger knuckles, version 4.
 
 Why: the finger and palm are drawn round a 3 mm hardened dowel (DIN 6325 m6),
 pressed into one part and running in the other. How big a printed hole must be
@@ -6,36 +6,47 @@ for each fit in PAHT-CF is not on any page I have read; it depends on the
 printer, the nozzle and the orientation. So small bars are printed first and
 a pin is tried in every hole by hand before the fingers are printed.
 
-What changed from version 2, after its review:
-- Hole lengths follow finger version 5, not version 4. The cheeks are now
-  2.0 + 2.0 mm, so press holes go through 4.0 mm. The far part turns on the
-  pin only in its tongue, 3.4 mm, because the rest of the 5.2 mm pocket is
-  counterbore round the coil, so running holes go through 3.4 mm.
-- Each pocket has a leg slot on both sides. Seen from the mouth, a left-hand
-  and a right-hand helix put their upward near leg on opposite sides, so a
-  slot on one side took one hand only. Which slot the leg drops into tells
-  the bench which hand the spring in hand is, L or R as Gutekunst sells it.
-  Slots are 0.6 mm wide, as in the finger.
-- The coil stands 1.0 mm out of the mouth, not one wire, so the far leg is
-  0.6 mm clear of the block's face. Rubbing felt while it turns is then the
-  bore, not the face.
-- The bodies' lowest points and their footprints are now worked from their
-  corners after each turn, not written down, so the bed check can fail.
+What changed from version 3, after its review:
+- The pocket block is printed standing on its back face, mouths up. Lying
+  down, the plastic over each pocket between its two slots was a tongue held
+  only behind the pocket floor, with 3.7 mm of layers laid on nothing. Any sag
+  would have changed the bore the coil is tried in. Standing, each pocket is a
+  vertical hole and each slot a vertical channel; nothing hangs.
+- The notches that name the pockets moved off the back face, which is now on
+  the bed, to the side face opposite the slots, 7 mm below the mouths, where
+  only the 3.15 mm pin bore is near them.
+- The leg slots end at the pocket floor (3.7 mm), not 1.3 mm behind it. The
+  near leg leaves the coil at its inner end, which sits on the floor, so the
+  slot needs to go no further. Behind the floor version 3 left 0.33 mm of
+  plastic between slot and pin bore.
+- Which slot means which hand is written down below (HAND_NOTE).
+
+Still open, as the review said: all three pockets share one slot width,
+0.6 mm, which is the finger's and has not been printed either. If a leg will
+not drop into a 0.6 slot on the bench, the finger's slots are wrong too.
 
 What the person at the bench reports back, per hole: does a pin go in by hand,
 with a vise, or not at all; does it turn freely, stiffly, or not. For each
-pocket: which slot the near leg went into (the one at the notched end of the
-block's top edge, or the other), and whether the far leg, pushed by hand the
-way that winds the coil tighter, goes through 90 degrees without rubbing.
-"Tighter" is the way in which the turns close up and grip the pin more; the
-other way opens the coil and is not the way a finger loads it. Do not push
-past 90 degrees: at the palm knuckle the finger asks for 244 of 305 rated.
-Nothing here is a measured fit. The sizes bracket my guess (press 2.95,
-run 3.15). It is still not the finger: a pin in one block is easier to line
-up than in two cheeks with a tongue between them.
+pocket: which slot the near leg went into, and whether the far leg, pushed by
+hand the way that winds the coil tighter, goes through 90 degrees without
+rubbing. "Tighter" is the way in which the turns close up and grip the pin
+more. Do not push past 90 degrees: at the palm knuckle the finger asks for 244
+of 305 rated. Nothing here is a measured fit. The sizes bracket my guess
+(press 2.95, run 3.15). It is still not the finger: a pin in one block is
+easier to line up than in two cheeks with a tongue between them.
 """
 
-import math
+HAND_NOTE = (
+    "Seen from above, looking down into a pocket, with the notched side "
+    "toward you: a right-hand helix (turns clockwise going in, like an "
+    "ordinary screw) puts its near leg in the slot on the left, away from "
+    "the notches; a left-hand helix puts it in the slot on the right, toward "
+    "the notches. This is read off the solid at Lamport, not off a spring. "
+    "Whether Gutekunst's L is the left-hand helix is still to be seen.")
+# Note on 'notched side toward you': the slots run from the bore toward the
+# face opposite the notches, so with the notches toward you the slots point
+# away, which is the review's 'slots up' turned onto the bed. Left and right
+# stay as the review gave them: left = -x, away from the notch end (+x).
 
 PIN_D = 3.0            # DIN 6325 m6 nominal
 PRESS_L = 2.0 + 2.0    # both cheeks of finger v5, where the pin is pressed
@@ -48,15 +59,16 @@ SPRING_LEN = 4.7
 STAND_OUT = 1.0             # coil out of the mouth: far leg 0.6 clear of face
 POCKETS = [5.0, 5.2, 5.4]   # bore round the coil; 5.2 is the finger's
 POCKET_DEPTH = SPRING_LEN - STAND_OUT
-LEG_SLOT = 0.6              # 0.4 leg; as the finger's slots
+LEG_SLOT = 0.6              # 0.4 leg; as the finger's slots (unprinted)
 LEG_X = SPRING_OD / 2 - WIRE / 2   # a tangential leg's centre off the axis
-LEG_SLOT_L = SPRING_LEN + 0.3      # near leg leaves at the inner end
-BLOCK_W = 13.0              # pocket block, along the coil axis
+LEG_SLOT_L = POCKET_DEPTH          # near leg leaves at the inner end, on the floor
+BLOCK_W = 13.0              # pocket block, along the coil axis (its height as printed)
 PITCH = 7.0
 P_PITCH = 8.4               # pocket to pocket
 MIN_WALL = 1.2              # three 0.4 mm lines
 BAR_H = 8.0
 NOTCH = 0.8
+NOTCH_Y = 7.0               # pocket notches: this far below the mouths
 GAP = 5.0                   # between bodies on the bed
 
 
@@ -91,6 +103,13 @@ def rot_x90(p):
     return (x, -z, y)
 
 
+def stand_block(p):
+    # OpenSCAD rotate([-90,0,0]) then up by BLOCK_W: y' = z, z' = BLOCK_W - y.
+    # The back face (y = BLOCK_W) goes to the bed, the mouths (y = 0) to the top.
+    x, y, z = p
+    return (x, z, BLOCK_W - y)
+
+
 def box_corners(x0, y0, z0, dx, dy, dz):
     return [(x0 + a * dx, y0 + b * dy, z0 + c * dz)
             for a in (0, 1) for b in (0, 1) for c in (0, 1)]
@@ -108,7 +127,10 @@ def bodies():
                     p = rot_x90(p)
                 pts.append((p[0], p[1] + y0, p[2]))
         out.append((name, bbox(pts)))
-    pts = box_corners(0, block_y0(), 0, pocket_len(), BLOCK_W, BAR_H)
+    pts = []
+    for p in box_corners(0, 0, 0, pocket_len(), BLOCK_W, BAR_H):
+        q = stand_block(p)
+        pts.append((q[0], q[1] + block_y0(), q[2]))
     out.append(("pocket block", bbox(pts)))
     return out
 
@@ -129,6 +151,11 @@ def block_y0():
 def slot_xs():
     """Slot centres, both sides of the axis: one for each helix hand."""
     return (-LEG_X, LEG_X)
+
+
+def notch_xs(i):
+    x = P_PITCH * (i + 1)
+    return [x + 3.0 + k * 1.6 for k in range(i + 1)]
 
 
 def check():
@@ -159,14 +186,29 @@ def check():
         bad.append(f"wall between pockets {w:.2f}")
     if P_PITCH - (LEG_X + LEG_SLOT / 2) < MIN_WALL:
         bad.append("first slot breaks the block's end")
-    if LEG_SLOT_L > BLOCK_W - MIN_WALL:
-        bad.append("leg slot breaks through")
+    if LEG_SLOT_L > POCKET_DEPTH + 1e-9:
+        bad.append("leg slot runs behind the pocket floor")
     if POCKET_DEPTH + WIRE / 2 > SPRING_LEN - WIRE / 2:
         bad.append("far leg not outside the mouth")
     if SPRING_LEN - WIRE - POCKET_DEPTH < 0.5:
         bad.append("far leg too near the block face")
     if not (min(PRESS) < PIN_D <= max(PRESS)) or min(RUN) <= PIN_D:
         bad.append("brackets do not straddle the pin")
+    # pocket notches: on the face without slots (z = 0 before standing), below
+    # the pocket floor so only the pin bore is near; clear of the next pocket
+    if NOTCH_Y < POCKET_DEPTH + MIN_WALL:
+        bad.append("pocket notches reach the pocket")
+    if NOTCH_Y + NOTCH > BLOCK_W - MIN_WALL:
+        bad.append("pocket notches too near the bed")
+    if BAR_H / 2 - (PIN_D + 0.15) / 2 - NOTCH < MIN_WALL:
+        bad.append("wall from pocket notch to pin bore")
+    for i in range(len(POCKETS)):
+        far = notch_xs(i)[-1] + NOTCH
+        # the last pocket has no next bore, only the block's end
+        nxt = (P_PITCH * (i + 2) - (PIN_D + 0.15) / 2
+               if i + 1 < len(POCKETS) else pocket_len())
+        if far > nxt - MIN_WALL:
+            bad.append(f"notches of pocket {i} near the next bore or the end")
     bs = bodies()
     for name, b in bs:
         if abs(b[4]) > 1e-9:
@@ -208,14 +250,15 @@ def bar(name, upright, y0):
 
 
 def scad():
-    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v3", "$fn=96;"]
+    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v4", "$fn=96;"]
     labels = {"bar A": "bar A: hole axis horizontal, printed flat",
               "bar B": "bar B: hole axis vertical, stands on a mouth face"}
     for name, upright, y0 in bar_places():
         out += bar(labels[name], upright, y0)
     y0 = block_y0()
-    out += [f"// pocket block for T-16067, mouths at y={y0}",
-            f"translate([0,{y0},0]) difference() {{",
+    # drawn lying (mouths at y=0, slots toward +z), then stood on its back face
+    out += ["// pocket block for T-16067, stands on its back face, mouths up",
+            f"translate([0,{y0},{BLOCK_W}]) rotate([-90,0,0]) difference() {{",
             f"  cube([{pocket_len()},{BLOCK_W},{BAR_H}]);"]
     for i, p in enumerate(POCKETS):
         x = P_PITCH * (i + 1)
@@ -225,14 +268,16 @@ def scad():
             f"cylinder(d={PIN_D+0.15},h={BLOCK_W+2});",     # 3.15 running bore
             f"  translate([{x},-0.01,{zc}]) rotate([-90,0,0]) "
             f"cylinder(d={p},h={POCKET_DEPTH});"]
-        # near leg slots: tangent to the coil on each side, straight up to
-        # the top face, open at the mouth and as long as the coil
+        # near leg slots: tangent to the coil on each side, from the axis out
+        # through the side face, open at the mouth, ending at the pocket floor
         for sx in slot_xs():
             out.append(f"  translate([{x+sx-LEG_SLOT/2:.2f},-0.01,{zc}]) "
-                       f"cube([{LEG_SLOT},{LEG_SLOT_L},{BAR_H}]);")
-        for k in range(i + 1):       # 1..3 notches name the pocket, +x end
-            out.append(f"  translate([{x+3.0+k*1.6:.2f},{BLOCK_W-NOTCH},"
-                       f"{BAR_H-NOTCH}]) cube([{NOTCH},{NOTCH+1},{NOTCH+1}]);")
+                       f"cube([{LEG_SLOT},{LEG_SLOT_L+0.01},{BAR_H}]);")
+        # 1..3 notches name the pocket, on the +x side of it, cut into the
+        # face opposite the slots (z = 0), NOTCH_Y below the mouths
+        for nx in notch_xs(i):
+            out.append(f"  translate([{nx:.2f},{NOTCH_Y},-1]) "
+                       f"cube([{NOTCH},{NOTCH},{NOTCH+1}]);")
     out.append("}")
     return "\n".join(out) + "\n"
 
@@ -251,6 +296,7 @@ if __name__ == "__main__":
     print("far leg clear of face %.2f mm" % (SPRING_LEN - WIRE - POCKET_DEPTH))
     for name, b in bodies():
         print("%-12s x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % ((name,) + b))
+    print(HAND_NOTE)
     with open("pin_coupon.scad", "w") as f:
         f.write(scad())
     print("FAIL: " + "; ".join(bad) if bad else "all checks pass")
