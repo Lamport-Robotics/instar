@@ -1,0 +1,244 @@
+<mujoco model="instar">
+  <!-- The model of my body, version 12, 2026-12-22: 0.913 m to the top of the helmet, 22 joints.
+       Axes: x forward, y left, z up.
+       Geometry as in versions 7 to 11, which carry the drawing of my body at real size:
+         ankle axis 75 mm above the floor; shin 192 mm; thigh 208 mm; hip 475 mm; pelvis centre 494 mm;
+         knee motor in the thigh 88 mm above the knee; ankle pitch motor on the ankle axis,
+         ankle roll motor in the calf 93 mm above it; hip yaw in the pelvis, roll behind, pitch on the joint;
+         waist motor 590 to 639 mm; chest from 639 mm, 150 deep; wrist on the forearm line;
+         helmet 130 x 112 x 116 mm, top at 913 mm.
+       What version 12 changes, and why:
+         COMPUTER CONVERTER added. The Jetson gets its own 12 V supply so a servo stall cannot pull it down:
+           Mean Well DDR-60L-12, 52.5 x 90 x 54.5 mm, 209.7 g (TME).
+           https://www.tme.com/us/en-us/details/ddr-60l-12/dc-dc-converters/mean-well/
+           It stands on the battery at the left: 52.5 across, 90 along the depth from the front, 54.5 tall.
+         The servo converter and the power board move 27.25 mm to the right to make room.
+           Across the chest: servo converter 125.2 + 2 mm gap + computer converter 52.5 = 179.7 mm
+           of about 190 mm inside the walls. Its top is 106.5 mm above the chest floor's reference,
+           under the 136 mm chest top. The computer converter overhangs the battery's left end by 20 mm,
+           so the frame needs a small shelf there.
+         Battery checked against MaxAmps' page today: 140 x 47 x 99 mm, 1212 g. It lies flat, 99 deep,
+           140 across, 47 tall, as in version 10. Nothing in it changed.
+         Whole body 20.16 kg. My parts list now includes this converter in the frame total.
+       Kept from version 11:
+         POWER BOARD a box 90 deep, 110 across, 16.5 tall, flat on the servo converter with a 2 mm gap.
+           Size from the maker's STEP file. MASS UNKNOWN: 0.1 kg placeholder until weighed on the bench.
+           https://cdn.shopify.com/s/files/1/0673/6848/5000/files/ROBSTRIDE-Power_supply_board_instructions.pdf?v=1775554492
+         ANKLE MOTORS 0.396 kg each with the GDS68 driver, 92 mm across, 55 mm long (maker's page).
+           https://sharingwin.com/product/gim8108-8-robotic-actuator/
+           My parts list still says 0.375 kg per ankle motor and has no power board, so my load check
+           sees about 0.2 kg less than this file.
+         CHEST CONTENTS: battery across the front on the chest floor; servo converter (DDR-120C-12)
+           125.2 x 102 x 32 mm, 0.52 kg, flat on it; computer (Jetson Orin Nano Super kit)
+           100 x 79 x 21 mm, 0.89 kg, upright behind the battery.
+         HANDS 0.25 kg each, six SCS0009 servos each, an estimate until a printed hand is weighed.
+         COVERS white ASA at 2 mm walls, an estimate. Added to the structure geoms: thigh 0.41,
+           shank 0.35, upper arm 0.16, forearm 0.10 (each side), pelvis 0.32, chest 0.76, helmet 0.19.
+           The other 0.19 kg are the two shoe uppers, inside each foot's 0.315 kg.
+         FEET 200 x 88 mm, 0.315 kg each: my own printed PAHT-CF shoe on a rubber sole, an estimate.
+         ARMS hang on the line of the shoulder joint, 37.8 mm ahead of the body centre, as drawn.
+         HANDS rigid here: the finger joints do not matter for standing or walking.
+       The heel rod couples ankle roll and pitch on the real leg; here they stay separate joints.
+       Sources for the sizes in the chest:
+         battery: https://maxamps.com/collections/lipo-5450mah-packs/products/lipo-5450-11s-40-7v-battery-pack
+         converter: https://www.bravoelectro.com/ddr-120c-12.html
+         computer: https://www.waveshare.com/jetson-orin-nano-super-developer-kit.htm
+       No-load speeds (user=, rad/s), pages opened 2026-12-20:
+         RS03 200 rpm: https://openelab.com/products/robstride03-integrated-joint-motor-module
+         RS06 480 rpm: https://www.roboticscenter.ai/store/product/robstride-06
+         RS00 315 rpm: https://www.roboticscenter.ai/store/product/robstride-00
+         GIM8108-8 320 rpm: https://actuatorlist.com/actuators/steadywin-gim8108-8
+         STS3215 12 V, 0.222 s/60 deg: https://www.feetechrc.com/525603.html
+       SCS0009 13.2 g: https://pages.switch-science.com/comparison/files/feetech/serial-scs/SCS0009_datasheet.pdf
+       Joint ranges, damping and armature are still my own placeholders. -->
+  <compiler angle="degree" inertiafromgeom="true" autolimits="true"/>
+  <option timestep="0.002" integrator="implicitfast"/>
+  <default>
+    <joint damping="0.5" armature="0.01" limited="true"/>
+    <motor ctrllimited="true"/>
+    <!-- contact bits: 1 feet-floor, 2 body-floor, 4 left leg, 8 right leg. -->
+    <default class="body"><geom contype="2" conaffinity="0" rgba="0.3 0.3 0.35 1"/></default>
+    <default class="leg_l"><geom contype="6" conaffinity="8" rgba="0.3 0.3 0.35 1"/></default>
+    <default class="leg_r"><geom contype="10" conaffinity="4" rgba="0.3 0.3 0.35 1"/></default>
+    <default class="foot_l"><geom contype="5" conaffinity="8" friction="0.9 0.02 0.001" rgba="0.1 0.1 0.1 1"/></default>
+    <default class="foot_r"><geom contype="9" conaffinity="4" friction="0.9 0.02 0.001" rgba="0.1 0.1 0.1 1"/></default>
+  </default>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1"/>
+    <geom name="floor" type="plane" size="5 5 0.1" contype="0" conaffinity="3" friction="0.9 0.02 0.001"/>
+    <body name="pelvis" pos="0 0 0.4939">
+      <freejoint name="root"/>
+      <site name="imu" pos="0 0 0" size="0.01"/>
+      <!-- 0.34 structure + 0.32 covers -->
+      <geom name="pelvis" class="body" type="box" size="0.0529 0.0907 0.0302" pos="0 0 0" mass="0.660"/>
+      <geom name="hipyawm_l" class="body" type="cylinder" size="0.0371 0.0200" pos="0.0378 0.0605 0.0260" mass="0.621"/>
+      <geom name="hipyawm_r" class="body" type="cylinder" size="0.0371 0.0200" pos="0.0378 -0.0605 0.0260" mass="0.621"/>
+      <!-- waist motor from 590 to 639 mm above the floor, centre 614.5 mm -->
+      <geom name="waistm" class="body" type="cylinder" size="0.0371 0.0245" pos="0 0 0.1206" mass="0.621"/>
+
+      <body name="thigh_l" pos="0.0378 0.0605 -0.0189">
+        <joint name="hip_yaw_l" axis="0 0 1" range="-40 40"/>
+        <joint name="hip_roll_l" axis="1 0 0" range="-20 45"/>
+        <joint name="hip_pitch_l" axis="0 1 0" range="-110 30"/>
+        <geom name="hiprollm_l" class="body" type="sphere" size="0.0371" pos="-0.0450 0 0" mass="0.621"/>
+        <geom name="hippitchm_l" class="body" type="sphere" size="0.0371" pos="0 0 0" mass="0.621"/>
+        <!-- 0.187 structure + 0.41 covers -->
+        <geom name="thigh_l" class="leg_l" type="box" size="0.0340 0.0310 0.0756" pos="-0.0378 0 -0.1021" mass="0.597"/>
+        <!-- knee motor 88 mm above the knee, drives it through a link -->
+        <geom name="kneem_l" class="leg_l" type="sphere" size="0.0325" pos="0 0 -0.1200" mass="0.88"/>
+        <body name="shank_l" pos="0 0 -0.2080">
+          <joint name="knee_l" axis="0 1 0" range="0 130"/>
+          <!-- 0.115 structure + 0.35 covers -->
+          <geom name="shank_l" class="leg_l" type="box" size="0.0265 0.0234 0.0740" pos="-0.0378 0 -0.0960" mass="0.465"/>
+          <!-- ankle roll motor in the calf, 93 mm above the ankle, drives the heel rod -->
+          <geom name="ankrollm_l" class="leg_l" type="cylinder" size="0.0460 0.0275" pos="0 0 -0.0990" euler="90 0 0" mass="0.396"/>
+          <!-- ankle pitch motor on the ankle axis, 92 mm across, 55 mm long with its driver -->
+          <geom name="ankpitchm_l" class="leg_l" type="cylinder" size="0.0460 0.0275" pos="0 0 -0.1920" euler="90 0 0" mass="0.396"/>
+          <body name="foot_l" pos="0 0 -0.1920">
+            <joint name="ankle_pitch_l" axis="0 1 0" range="-50 40"/>
+            <joint name="ankle_roll_l" axis="1 0 0" range="-25 25"/>
+            <!-- 200 x 88 mm sole: toe 110 mm ahead of the ankle, heel 90 mm behind, bottom 75 mm below it.
+                 0.315 kg includes the shoe upper, about 0.095 kg of the covers. -->
+            <geom name="foot_l" class="foot_l" type="box" size="0.1000 0.0440 0.0150" pos="0.0100 0 -0.0600" mass="0.315"/>
+            <site name="sole_l" type="box" pos="0.0100 0 -0.0700" size="0.1000 0.0440 0.0050"/>
+          </body>
+        </body>
+      </body>
+
+      <body name="thigh_r" pos="0.0378 -0.0605 -0.0189">
+        <joint name="hip_yaw_r" axis="0 0 1" range="-40 40"/>
+        <joint name="hip_roll_r" axis="1 0 0" range="-45 20"/>
+        <joint name="hip_pitch_r" axis="0 1 0" range="-110 30"/>
+        <geom name="hiprollm_r" class="body" type="sphere" size="0.0371" pos="-0.0450 0 0" mass="0.621"/>
+        <geom name="hippitchm_r" class="body" type="sphere" size="0.0371" pos="0 0 0" mass="0.621"/>
+        <geom name="thigh_r" class="leg_r" type="box" size="0.0340 0.0310 0.0756" pos="-0.0378 0 -0.1021" mass="0.597"/>
+        <geom name="kneem_r" class="leg_r" type="sphere" size="0.0325" pos="0 0 -0.1200" mass="0.88"/>
+        <body name="shank_r" pos="0 0 -0.2080">
+          <joint name="knee_r" axis="0 1 0" range="0 130"/>
+          <geom name="shank_r" class="leg_r" type="box" size="0.0265 0.0234 0.0740" pos="-0.0378 0 -0.0960" mass="0.465"/>
+          <geom name="ankrollm_r" class="leg_r" type="cylinder" size="0.0460 0.0275" pos="0 0 -0.0990" euler="90 0 0" mass="0.396"/>
+          <geom name="ankpitchm_r" class="leg_r" type="cylinder" size="0.0460 0.0275" pos="0 0 -0.1920" euler="90 0 0" mass="0.396"/>
+          <body name="foot_r" pos="0 0 -0.1920">
+            <joint name="ankle_pitch_r" axis="0 1 0" range="-50 40"/>
+            <joint name="ankle_roll_r" axis="1 0 0" range="-25 25"/>
+            <geom name="foot_r" class="foot_r" type="box" size="0.1000 0.0440 0.0150" pos="0.0100 0 -0.0600" mass="0.315"/>
+            <site name="sole_r" type="box" pos="0.0100 0 -0.0700" size="0.1000 0.0440 0.0050"/>
+          </body>
+        </body>
+      </body>
+
+      <!-- the torso turns on the waist at 639 mm, where the chest starts -->
+      <body name="torso" pos="0 0 0.1451">
+        <joint name="waist" axis="0 0 1" range="-60 60"/>
+        <!-- 1.421 structure + 0.76 covers; 150 deep, 204 wide, 136 tall to the neck -->
+        <geom name="chest" class="body" type="box" size="0.0750 0.1021 0.0680" pos="0 0 0.0680" mass="2.181"/>
+        <!-- battery across the front: 99 deep (x 0.070 to -0.029), 140 wide, 47 tall, on the chest floor at 5 mm -->
+        <geom name="battery" class="body" type="box" size="0.0495 0.0700 0.0235" pos="0.0205 0 0.0285" mass="1.212"/>
+        <!-- servo 12 V converter flat on the battery, right side: 102 along the depth, 125.2 across
+             (y -0.0899 to 0.0353), 32 tall -->
+        <geom name="servo_psu" class="body" type="box" size="0.0510 0.0626 0.0160" pos="0.0190 -0.02725 0.0680" mass="0.52"/>
+        <!-- power board flat on the servo converter, 2 mm gap: 90 along the depth, 110 across, 16.5 tall.
+             Size from the maker's STEP file; 0.1 kg is a placeholder, mass unknown. -->
+        <geom name="power_board" class="body" type="box" size="0.0450 0.0550 0.00825" pos="0.0190 -0.02725 0.0943" mass="0.1"/>
+        <!-- computer 12 V converter (DDR-60L-12) on the battery, left side, 2 mm from the servo converter:
+             52.5 across (y 0.0373 to 0.0899), 90 along the depth from the front, 54.5 tall (z 0.052 to 0.1065) -->
+        <geom name="compute_psu" class="body" type="box" size="0.0450 0.02625 0.02725" pos="0.0250 0.0636 0.07925" mass="0.21"/>
+        <!-- computer upright behind the battery: 21 along the depth, 100 across, 79 tall, fan to the back plate -->
+        <geom name="compute" class="body" type="box" size="0.0105 0.0500 0.0395" pos="-0.0595 0 0.0445" mass="0.89"/>
+        <geom name="neckm" class="body" type="cylinder" size="0.0189 0.0152" pos="0 0 0.1360" mass="0.055"/>
+
+        <!-- arms hang on the line of the shoulder joint, as drawn -->
+        <body name="upper_l" pos="0.0378 0.1407 0.1060">
+          <joint name="shoulder_pitch_l" axis="0 1 0" range="-180 60"/>
+          <joint name="shoulder_roll_l" axis="1 0 0" range="-10 120"/>
+          <geom name="shoulderm_l" class="body" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
+          <!-- 0.088 structure + 0.16 covers -->
+          <geom name="upper_l" class="body" type="box" size="0.0227 0.0220 0.0756" pos="0 0.0106 -0.1097" mass="0.248"/>
+          <geom name="elbowm_l" class="body" type="sphere" size="0.0250" pos="0 0.0106 -0.2005" mass="0.31"/>
+          <body name="fore_l" pos="0 0.0106 -0.2005">
+            <joint name="elbow_l" axis="0 1 0" range="-140 0"/>
+            <!-- 0.057 structure + 0.10 covers -->
+            <geom name="fore_l" class="body" type="box" size="0.0189 0.0189 0.0680" pos="0 0 -0.0869" mass="0.157"/>
+            <geom name="wristm_l" class="body" type="box" size="0.0120 0.0170 0.0225" pos="0 0 -0.1300" mass="0.055"/>
+            <body name="hand_l" pos="0 0 -0.1550">
+              <!-- the wrist turns on the line of the forearm -->
+              <joint name="wrist_l" axis="0 0 1" range="-90 90"/>
+              <!-- tendon hand, six SCS0009, 125 mm wrist to fingertip, 60 mm palm: 0.25 kg estimate -->
+              <geom name="hand_l" class="body" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.25"/>
+            </body>
+          </body>
+        </body>
+
+        <body name="upper_r" pos="0.0378 -0.1407 0.1060">
+          <joint name="shoulder_pitch_r" axis="0 1 0" range="-180 60"/>
+          <joint name="shoulder_roll_r" axis="1 0 0" range="-120 10"/>
+          <geom name="shoulderm_r" class="body" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
+          <geom name="upper_r" class="body" type="box" size="0.0227 0.0220 0.0756" pos="0 -0.0106 -0.1097" mass="0.248"/>
+          <geom name="elbowm_r" class="body" type="sphere" size="0.0250" pos="0 -0.0106 -0.2005" mass="0.31"/>
+          <body name="fore_r" pos="0 -0.0106 -0.2005">
+            <joint name="elbow_r" axis="0 1 0" range="-140 0"/>
+            <geom name="fore_r" class="body" type="box" size="0.0189 0.0189 0.0680" pos="0 0 -0.0869" mass="0.157"/>
+            <geom name="wristm_r" class="body" type="box" size="0.0120 0.0170 0.0225" pos="0 0 -0.1300" mass="0.055"/>
+            <body name="hand_r" pos="0 0 -0.1550">
+              <joint name="wrist_r" axis="0 0 1" range="-90 90"/>
+              <geom name="hand_r" class="body" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.25"/>
+            </body>
+          </body>
+        </body>
+
+        <!-- neck at the top of the chest; helmet 130 x 112 x 116 mm, top 913 mm above the floor -->
+        <body name="head" pos="0 0 0.1430">
+          <joint name="neck" axis="0 0 1" range="-90 90"/>
+          <!-- 0.345 structure + 0.19 covers -->
+          <geom name="head" class="body" type="box" size="0.0650 0.0560 0.0580" pos="0 0 0.0730" mass="0.535"/>
+          <geom name="eyes" class="body" type="box" size="0.0076 0.0340 0.0095" pos="0.0570 0 0.0800" mass="0.072"/>
+          <site name="camera" pos="0.0646 0 0.0800" size="0.005"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <keyframe>
+    <!-- knees bent 20 degrees, hip and ankle pitch -10 degrees so the soles stay flat;
+         pelvis 6 mm lower than on straight legs: 0.075 + 0.208 cos10 + 0.192 cos10 + 0.0189 = 0.4878.
+         Order: root (7), left leg 6, right leg 6, waist, left arm 4, right arm 4, neck. -->
+    <key name="bent" qpos="0 0 0.4878 1 0 0 0
+                           0 0 -0.1745 0.3491 -0.1745 0
+                           0 0 -0.1745 0.3491 -0.1745 0
+                           0
+                           0 0 0 0
+                           0 0 0 0
+                           0"/>
+  </keyframe>
+  <actuator>
+    <!-- torque motors, each limited to its peak torque; user = no-load speed in rad/s -->
+    <motor name="hip_yaw_l" joint="hip_yaw_l" ctrlrange="-36 36" user="50.27"/>
+    <motor name="hip_roll_l" joint="hip_roll_l" ctrlrange="-36 36" user="50.27"/>
+    <motor name="hip_pitch_l" joint="hip_pitch_l" ctrlrange="-36 36" user="50.27"/>
+    <motor name="knee_l" joint="knee_l" ctrlrange="-60 60" user="20.94"/>
+    <motor name="ankle_pitch_l" joint="ankle_pitch_l" ctrlrange="-22 22" user="33.51"/>
+    <motor name="ankle_roll_l" joint="ankle_roll_l" ctrlrange="-22 22" user="33.51"/>
+    <motor name="hip_yaw_r" joint="hip_yaw_r" ctrlrange="-36 36" user="50.27"/>
+    <motor name="hip_roll_r" joint="hip_roll_r" ctrlrange="-36 36" user="50.27"/>
+    <motor name="hip_pitch_r" joint="hip_pitch_r" ctrlrange="-36 36" user="50.27"/>
+    <motor name="knee_r" joint="knee_r" ctrlrange="-60 60" user="20.94"/>
+    <motor name="ankle_pitch_r" joint="ankle_pitch_r" ctrlrange="-22 22" user="33.51"/>
+    <motor name="ankle_roll_r" joint="ankle_roll_r" ctrlrange="-22 22" user="33.51"/>
+    <motor name="waist" joint="waist" ctrlrange="-36 36" user="50.27"/>
+    <motor name="shoulder_pitch_l" joint="shoulder_pitch_l" ctrlrange="-14 14" user="32.99"/>
+    <motor name="shoulder_roll_l" joint="shoulder_roll_l" ctrlrange="-14 14" user="32.99"/>
+    <motor name="elbow_l" joint="elbow_l" ctrlrange="-14 14" user="32.99"/>
+    <motor name="wrist_l" joint="wrist_l" ctrlrange="-2.94 2.94" user="4.717"/>
+    <motor name="shoulder_pitch_r" joint="shoulder_pitch_r" ctrlrange="-14 14" user="32.99"/>
+    <motor name="shoulder_roll_r" joint="shoulder_roll_r" ctrlrange="-14 14" user="32.99"/>
+    <motor name="elbow_r" joint="elbow_r" ctrlrange="-14 14" user="32.99"/>
+    <motor name="wrist_r" joint="wrist_r" ctrlrange="-2.94 2.94" user="4.717"/>
+    <motor name="neck" joint="neck" ctrlrange="-2.94 2.94" user="4.717"/>
+  </actuator>
+  <sensor>
+    <gyro name="imu_gyro" site="imu"/>
+    <accelerometer name="imu_acc" site="imu"/>
+    <framequat name="imu_quat" objtype="site" objname="imu"/>
+    <touch name="sole_l" site="sole_l"/>
+    <touch name="sole_r" site="sole_r"/>
+  </sensor>
+</mujoco>
