@@ -1,43 +1,41 @@
-"""Index finger for printing, as OpenSCAD text. Version 5.
+"""Index finger for printing, as OpenSCAD text. Version 6.
 
 Writes finger_index_right.scad and finger_index_left.scad: three segments
 (27, 18, 15 mm), 13 mm wide, 11 mm thick. Each segment has a base part
 (tongue plus spring boss) that sits in the fork of the segment before it.
-Palm side is z=0.
+Palm side is z=0. Spring: Gutekunst T-16067 (0.4 wire, 4.0 inside,
+20 mm legs, 270 deg leg position, 10.75 coils, 8.33 N mm at 305.02 deg).
+https://www.federnshop.com/en/products/torsion_springs/t-16067l.html
 
-What changed from v4, and why (review of v4 by Lamport, 24 Dec):
-1. Spring. T-16065 (90 deg leg position, 8.25 coils) cannot sit in the v4
-   slots: its legs leave the coil tangentially, so with the near leg on the
-   back-of-hand side the free far leg points to the palm, and the far slots
-   held 0 mm of leg. Now Gutekunst T-16067: same 0.4 mm wire, 4 mm inside
-   diameter, 20 mm legs, 8.33 N mm at 305 deg, but 270 deg leg position,
-   10.75 coils, body 4.7 mm free (about 5.0 wound). With the near leg on the
-   back-of-hand side pointing to the wrist, its free far leg stands at +90,
-   on the +LEG_SIDE side of the pin. Page:
-   https://www.federnshop.com/en/products/torsion_springs/t-16067l.html
-2. LEG_SIDE is settled at +1: only with the near leg on the back-of-hand
-   side does curling add turns to the coil, the way the spring is rated.
-   The far leg slot moves to +LEG_SIDE.
-3. A 5 mm coil does not fit a 4.2 mm pocket. Across the knuckle now:
-   cheek A 2.0, gap 0.2, tongue 3.4, spring pocket 5.2, gap 0.2, cheek B 2.0.
-   The cheeks go from 2.5/2.4 to 2.0: the steel pin carries the load and
-   the cheeks only hold it. The palm fork has to follow (slot 2.0..11.0,
-   tendon 3.9 from cheek A); that is the palm's next version.
-4. Preload is kept as torque, not angle. The softer spring (0.0273 against
-   0.0356 N mm per deg) needs 154 / 38 / 7 deg of preload for the same
-   4.2 / 1.0 / 0.18 N mm as finger_params v4. Closed it is wound 244 deg at
-   the palm knuckle, 80 % of its 305.
-5. Hand. As written the finger is a right-hand finger (cheek A to the thumb
-   when set palm down). palm_print v4 draws a left hand. So this file writes
-   both: the right finger as before and the left one mirrored, which puts
-   cheek A and the tendon on the little-finger side as the left palm wants.
-   Mirroring reverses the coil: the right finger takes T-16067L, the left
-   T-16067R. Confirm on one real spring before printing a pair.
+What changed from v5, and why (review of v5 by Lamport, 24 Dec):
+1. Leg cut lengths. The spring comes with 20 mm legs. This file now works
+   out where each leg leaves the plastic and prints the length to cut it
+   to, measured from where the leg leaves the coil. Near leg: its slot ends
+   11.8 mm behind the pin. Far leg: it leaves its segment through the palm
+   face at the palm knuckle and through the back at the middle and tip.
+   Each leg is cut LEG_SKIN short of where it would come out, so no wire
+   end stands out of the finger. Each cut leg must still lie LEG_MIN_BEAR
+   in plastic, which is checked.
+2. Wound body length. The reviewer's rule: a close-wound body is
+   (coils + 1) x wire, with coils = 10.75 + wound angle / 360. It gives the
+   page's 4.7 mm free. It is a rule, not a page figure. Checked now at each
+   knuckle's closed angle against the 5.2 mm pocket.
+3. Preload angles taken from finger_params v5 (155 / 40 / 10 deg), which
+   uses this spring's own rate. v5 here still carried torques from v4.
+4. Bearing. The far part turns on the pin only in the tongue, 3.4 mm of
+   bore, because the rest of its width is the coil's pocket. I keep it: the
+   pin is steel, the loads at a finger knuckle are a few newtons, and 3.4
+   is longer than the 3.0 pin is wide. A check now holds it at >= PIN_D.
+   If the printed pin coupon shows play, the tongue widens first.
+5. L or R. On the solid either helix lies free in either finger; what
+   changes is which end of the pocket each leg sits at. One spring type
+   could serve both hands. Which of Gutekunst's L or R is which helix is
+   still to be read off one real spring.
 
 OPEN, not guessed away:
-- Wound body length (5.0 mm is the reviewer's estimate, not a page figure).
 - Hole sizes for the dowel: from the pin test piece, once printed.
-- The palm knuckle's near leg is in the palm, which palm_print.py draws.
+- The palm knuckle's near leg is in the palm, which palm_print.py draws;
+  its cut length is set there, not here.
 All sizes in mm. Nothing has been printed.
 Run: python3 finger_print.py   (Python 3.8+, no packages)
 """
@@ -64,6 +62,7 @@ TENDON_Y = Y0 + TONGUE_W / 2          # tendon runs in the middle of the tongue
 PIN_D = 3.0                     # steel dowel
 PIN_HOLE_PRESS = 2.95           # in the cheeks (guess, test piece first)
 PIN_HOLE_RUN = 3.15             # in the base part, turns on the pin (guess)
+BEARING_LEN = TONGUE_W          # the far part bears on the pin only in the tongue
 
 CHANNEL_D = 1.0                 # tendon bore/groove; line is 0.45 mm
 CHANNEL_Z = 2.0                 # line 3.5 mm palm-side of the pin
@@ -76,8 +75,9 @@ KNOT_FROM_TIP = 6.5
 WIRE_D = 0.4
 COIL_DI = 4.0
 COIL_OD = COIL_DI + 2 * WIRE_D          # 4.8
+COILS = 10.75                           # page: nt
 COIL_LEN_FREE = 4.7                     # page: Lk0
-COIL_LEN_WOUND = 5.0                    # reviewer's estimate at 244 deg; OPEN
+LEG_LEN = 20.0                          # page: legs as supplied
 SPRING_MN = 8.33                        # N mm, page
 SPRING_ALPHA = 305.02                   # deg at Mn, page
 RATE = SPRING_MN / SPRING_ALPHA         # 0.0273 N mm per deg
@@ -88,10 +88,14 @@ LEG_SLOT = 0.6                          # 0.4 wire in a 0.6 slot
 LEG_SIDE = +1                           # settled: near leg on the back-of-hand side
 FREE_DEG = 90.0                         # far leg at +90 free, near leg at 180
 NEAR_LEG_DEG = 180.0                    # near leg points back along the finger
-# preload torque from finger_params v4 (its angles were on the 8.33/234 spring)
-PRELOAD_NMM = [d * 8.33 / 234.0 for d in (118.0, 29.0, 5.0)]   # 4.20, 1.03, 0.18
-PRELOAD_DEG = [t / RATE for t in PRELOAD_NMM]                  # 154, 38, 6.5
+PRELOAD_DEG = [155.0, 40.0, 10.0]       # finger_params v5, palm / middle / tip
+PRELOAD_NMM = [d * RATE for d in PRELOAD_DEG]
 LEG_MIN_BEAR = 2.0                      # my floor for leg length held in plastic
+LEG_SKIN = 0.5                          # cut a leg this far short of the outside
+CUT_STEP = 0.5                          # cut lengths rounded down to this
+NEAR_SLOT_LEN = 6.1
+NEAR_SLOT_START = R + CLR               # 5.8 behind the next pin
+NEAR_SLOT_END = R + CLR + 6.0           # 11.8 behind it, where the slot is closed
 RELIEF = 2.6                            # spring plane cleared x<RELIEF, z<RELIEF about the
                                         # pin so the near leg can swing 90 deg either side
 F = "$fn=40"
@@ -108,6 +112,11 @@ def far_leg_deg(i):
     """Far leg direction in the far segment, straight finger, deg from +x, CCW
     toward the back. Free it would be at +90; preload turns it the way curling does."""
     return NEAR_LEG_DEG - FREE_DEG - PRELOAD_DEG[i]
+
+
+def wound_len(deg):
+    """Close-wound body length at a wound angle: (coils + 1) x wire. A rule, not a page figure."""
+    return (COILS + deg / 360.0 + 1.0) * WIRE_D
 
 
 def leg_slot_scad(xp, deg, side, length, y0, y1):
@@ -150,9 +159,9 @@ def segment(i):
                  f"cube([{2 * R + CLR + 1},{WIDTH - CHEEK_A - CHEEK_B},{THICK + 2}]);")
         # near leg slot for the next knuckle's spring, back into the fork wall,
         # back-of-hand side (z = R + LEG_OFF), the whole pocket width
-        o.append(f"  translate([{xb - R - CLR - 6},{Y_TONGUE_END},"
+        o.append(f"  translate([{xb - NEAR_SLOT_END},{Y_TONGUE_END},"
                  f"{R + LEG_SIDE * LEG_OFF - LEG_SLOT / 2}]) "
-                 f"cube([{6.1},{Y1 - Y_TONGUE_END},{LEG_SLOT}]);")
+                 f"cube([{NEAR_SLOT_LEN},{Y1 - Y_TONGUE_END},{LEG_SLOT}]);")
     # pins: running fit in the base part, press fit in the cheeks
     o.append(f"  translate([{xa},-1,{R}]) rotate([-90,0,0]) cylinder(d={PIN_HOLE_RUN},h={WIDTH + 2},{F});")
     if not last:
@@ -174,9 +183,11 @@ def segment(i):
 
 
 def scad(hand):
-    spring = "T-16067L" if hand == "right" else "T-16067R"
-    parts = [f"// Instar index finger v5, {hand} hand, printed PAHT-CF. Palm side is z=0.",
-             f"// {sum(SEGMENTS)} mm, width {WIDTH}, thick {THICK}. 3 mm steel pins, springs {spring}."]
+    cuts = leg_cuts()
+    parts = [f"// Instar index finger v6, {hand} hand, printed PAHT-CF. Palm side is z=0.",
+             f"// {sum(SEGMENTS)} mm, width {WIDTH}, thick {THICK}. 3 mm steel pins, springs T-16067.",
+             "// Leg cuts from the coil, near / far: " +
+             "; ".join(f"{n} {c[0]} / {c[1]} mm" for n, c in zip(("palm", "middle", "tip"), cuts))]
     body = "\n".join(segment(i) for i in range(len(SEGMENTS)))
     if hand == "left":
         # mirror across the finger's mid-plane: cheek A goes to y = WIDTH side
@@ -259,17 +270,43 @@ def in_far_solid(x, z):
     return True
 
 
-def leg_bearing(i, step=0.05):
-    """Length of the far leg that lies in plastic, along its slot (+LEG_SIDE)."""
+def far_leg_ray(i):
     a = math.radians(far_leg_deg(i))
     ux, uz = math.cos(a), math.sin(a)
-    px, pz = -uz * LEG_SIDE * LEG_OFF, ux * LEG_SIDE * LEG_OFF   # offset point
-    n = 0
-    for k in range(int(12 / step)):
+    return (-uz * LEG_SIDE * LEG_OFF, ux * LEG_SIDE * LEG_OFF), (ux, uz)
+
+
+def far_leg_span(i, upto=LEG_LEN, step=0.01):
+    """Along the far leg from the coil: (mm in plastic up to `upto`, where it leaves
+    the outside of the segment). The exit is the first point past the plastic."""
+    (px, pz), (ux, uz) = far_leg_ray(i)
+    inside, seen, exit_t = 0, False, None
+    for k in range(int(LEG_LEN / step) + 1):
         t = k * step
-        if in_far_solid(px + ux * t, pz + uz * t):
-            n += 1
-    return n * step
+        s = in_far_solid(px + ux * t, pz + uz * t)
+        if s:
+            seen = True
+            if t <= upto:
+                inside += 1
+        elif seen and exit_t is None:
+            exit_t = t
+    return inside * step, exit_t
+
+
+def round_down(v):
+    return math.floor(v / CUT_STEP + 1e-9) * CUT_STEP
+
+
+def leg_cuts():
+    """Cut lengths from the coil, (near, far), per knuckle. The palm knuckle's near
+    leg is in the palm; its slot there is assumed no shorter than the finger's."""
+    out = []
+    for i in range(3):
+        near = round_down(NEAR_SLOT_END - LEG_SKIN)
+        _, exit_t = far_leg_span(i)
+        far = round_down(exit_t - LEG_SKIN)
+        out.append((near, far))
+    return out
 
 
 def tip_wall():
@@ -291,9 +328,8 @@ def checks():
     web = Y_TONGUE_END - (TENDON_Y + CHANNEL_D / 2)
     assert web >= 1.2 - eps, f"wall between groove and spring pocket: {web}"
     out["groove_coil_web"] = web
-    play = POCKET_W - COIL_LEN_WOUND
-    assert play >= 0.2 - eps, f"wound coil has {play} mm in its pocket"
-    out["coil_play"] = play
+    assert abs(wound_len(0) - COIL_LEN_FREE) < 0.01, "wound-length rule misses the page's free length"
+    assert BEARING_LEN >= PIN_D - eps, f"far part bears on the pin over only {BEARING_LEN} mm"
     ring = R - COUNTERBORE_D / 2
     assert ring >= 2.0, f"ring round the counterbore: {ring}"
     out["counterbore_ring"] = ring
@@ -316,15 +352,27 @@ def checks():
     ok, take, minlev, levs = path_check()
     assert ok, "line path grows somewhere between 0 and 90 deg"
     assert minlev >= 3.0, f"lever under 3 mm: {minlev}"
-    assert abs(take - 7.45) < 0.05, f"take-up {take} differs from finger_params v4"
+    assert abs(take - 7.45) < 0.05, f"take-up {take} differs from finger_params"
     out["take"], out["minlev"], out["levs"] = take, minlev, levs
     out["legs"] = []
+    cuts = leg_cuts()
     for i in range(3):
         closed = PRELOAD_DEG[i] + 90.0
         assert closed <= WIND_MAX * SPRING_ALPHA, f"knuckle {i}: wound {closed:.0f} deg closed"
-        b = leg_bearing(i)
-        assert b >= LEG_MIN_BEAR, f"knuckle {i}: far leg held in only {b:.2f} mm"
-        out["legs"].append((far_leg_deg(i), b, PRELOAD_NMM[i], PRELOAD_DEG[i], closed))
+        body = wound_len(closed)
+        play = POCKET_W - body
+        assert play >= 0.2 - eps, f"knuckle {i}: wound coil {body:.2f} leaves {play:.2f} mm in pocket"
+        near, far = cuts[i]
+        assert 0 < far <= LEG_LEN and near <= LEG_LEN
+        assert near <= NEAR_SLOT_END - LEG_SKIN + eps, f"knuckle {i}: near leg {near} meets slot end"
+        near_bear = near - NEAR_SLOT_START
+        assert near_bear >= LEG_MIN_BEAR, f"knuckle {i}: near leg in its slot only {near_bear:.2f} mm"
+        far_bear, exit_t = far_leg_span(i, upto=far)
+        assert far <= exit_t - LEG_SKIN + eps, f"knuckle {i}: far leg {far} stands out (exit {exit_t:.2f})"
+        assert far_bear >= LEG_MIN_BEAR, f"knuckle {i}: cut far leg held in only {far_bear:.2f} mm"
+        out["legs"].append(dict(deg=far_leg_deg(i), t=PRELOAD_NMM[i], p=PRELOAD_DEG[i], closed=closed,
+                                body=body, play=play, near=near, near_bear=near_bear,
+                                far=far, far_bear=far_bear, exit=exit_t))
     return out
 
 
@@ -334,8 +382,8 @@ if __name__ == "__main__":
         with open(f"finger_index_{hand}.scad", "w") as f:
             f.write(scad(hand))
     print(f"finger {sum(SEGMENTS)} mm, width {WIDTH}, thick {THICK}, 3 mm steel pins")
-    print(f"across a knuckle: cheek {CHEEK_A}, tongue {TONGUE_W}, spring pocket {POCKET_W}, "
-          f"cheek {CHEEK_B:.1f}; wound coil play {c['coil_play']:.2f} mm")
+    print(f"across a knuckle: cheek {CHEEK_A}, tongue {TONGUE_W} (= bearing on the pin), "
+          f"spring pocket {POCKET_W}, cheek {CHEEK_B:.1f}")
     print(f"line: far mouth {FAR_MOUTH_X} mm ahead of pin, shrinks 0..90 deg, "
           f"take-up {c['take']:.2f} mm per knuckle, {3 * c['take']:.2f} mm closed")
     print("lever at 0/45/90 deg: " + " / ".join(f"{v:.2f}" for v in c["levs"])
@@ -343,8 +391,10 @@ if __name__ == "__main__":
     print(f"curl 0..90 deg smallest clearance {c['flex_clear']:.2f} mm, backward stop {c['stop']:.1f} deg")
     print(f"walls: pin to tendon {c['pin_tendon_wall']:.2f}, groove to pocket {c['groove_coil_web']:.2f}, "
           f"ring round coil {c['counterbore_ring']:.2f}, under knot {c['tip_wall']:.2f} mm")
-    for name, (deg, b, t, p, cl) in zip(("palm", "middle", "tip"), c["legs"]):
-        print(f"{name} knuckle: {t:.2f} N mm preload = {p:.0f} deg, {cl:.0f} deg closed "
-              f"({100 * cl / SPRING_ALPHA:.0f} %), far leg at {deg:+.0f} deg, {b:.2f} mm in plastic")
-    print("spring T-16067L in the right finger, T-16067R in the left (mirrored); confirm on one spring")
+    for name, L in zip(("palm", "middle", "tip"), c["legs"]):
+        print(f"{name} knuckle: {L['p']:.0f} deg preload = {L['t']:.2f} N mm, {L['closed']:.0f} deg closed "
+              f"({100 * L['closed'] / SPRING_ALPHA:.0f} %), body {L['body']:.2f} mm, play {L['play']:.2f}")
+        print(f"   far leg at {L['deg']:+.0f} deg leaves plastic {L['exit']:.2f} mm from coil -> cut {L['far']:.1f} mm, "
+              f"{L['far_bear']:.2f} in plastic; near leg cut {L['near']:.1f} mm, {L['near_bear']:.2f} in slot")
+    print("either helix fits either finger; which Gutekunst letter is which helix: read off a real spring")
     print("wrote finger_index_right.scad and finger_index_left.scad")

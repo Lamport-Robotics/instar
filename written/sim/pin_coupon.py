@@ -1,4 +1,4 @@
-"""Pin and spring test piece for my finger knuckles, version 4.
+"""Pin and spring test piece for my finger knuckles, version 5.
 
 Why: the finger and palm are drawn round a 3 mm hardened dowel (DIN 6325 m6),
 pressed into one part and running in the other. How big a printed hole must be
@@ -6,24 +6,25 @@ for each fit in PAHT-CF is not on any page I have read; it depends on the
 printer, the nozzle and the orientation. So small bars are printed first and
 a pin is tried in every hole by hand before the fingers are printed.
 
-What changed from version 3, after its review:
-- The pocket block is printed standing on its back face, mouths up. Lying
-  down, the plastic over each pocket between its two slots was a tongue held
-  only behind the pocket floor, with 3.7 mm of layers laid on nothing. Any sag
-  would have changed the bore the coil is tried in. Standing, each pocket is a
-  vertical hole and each slot a vertical channel; nothing hangs.
-- The notches that name the pockets moved off the back face, which is now on
-  the bed, to the side face opposite the slots, 7 mm below the mouths, where
-  only the 3.15 mm pin bore is near them.
-- The leg slots end at the pocket floor (3.7 mm), not 1.3 mm behind it. The
-  near leg leaves the coil at its inner end, which sits on the floor, so the
-  slot needs to go no further. Behind the floor version 3 left 0.33 mm of
-  plastic between slot and pin bore.
-- Which slot means which hand is written down below (HAND_NOTE).
+What changed from version 4, after its review:
+- The marks that name the pockets were 0.8 mm square dimples in an upright
+  face. Whether that can be read on a print is not known, so they are now
+  1.5 x 1.5 mm, still 0.8 mm deep (deeper would leave too little wall to the
+  pin bore behind them), 1.0 mm apart.
+- Each pocket's marks are now centred straight below its own mouth, on the
+  side face opposite the slots. In version 4 they sat to the +x side of each
+  pocket, so the middle pocket's two marks were as near the third pocket as
+  the second. Now the marks under a pocket belong to that pocket alone, and
+  "the marked side" of a pocket is simply the face its marks are on.
+- Nothing else changed: holes, pockets, slots and their sizes are version 4's.
 
-Still open, as the review said: all three pockets share one slot width,
-0.6 mm, which is the finger's and has not been printed either. If a leg will
-not drop into a 0.6 slot on the bench, the finger's slots are wrong too.
+What changed in version 4, kept: the pocket block is printed standing on its
+back face, mouths up, so no layer over a pocket is laid on nothing; the leg
+slots end at the pocket floor; HAND_NOTE says which slot means which hand.
+
+Still open: all three pockets share one slot width, 0.6 mm, which is the
+finger's and has not been printed either. If a leg will not drop into a 0.6
+slot on the bench, the finger's slots are wrong too.
 
 What the person at the bench reports back, per hole: does a pin go in by hand,
 with a vise, or not at all; does it turn freely, stiffly, or not. For each
@@ -31,22 +32,21 @@ pocket: which slot the near leg went into, and whether the far leg, pushed by
 hand the way that winds the coil tighter, goes through 90 degrees without
 rubbing. "Tighter" is the way in which the turns close up and grip the pin
 more. Do not push past 90 degrees: at the palm knuckle the finger asks for 244
-of 305 rated. Nothing here is a measured fit. The sizes bracket my guess
-(press 2.95, run 3.15). It is still not the finger: a pin in one block is
-easier to line up than in two cheeks with a tongue between them.
+of 305 rated. Also: can the 1.5 mm marks be counted by eye. Nothing here is a
+measured fit. The sizes bracket my guess (press 2.95, run 3.15). It is still
+not the finger: a pin in one block is easier to line up than in two cheeks
+with a tongue between them.
 """
 
 HAND_NOTE = (
-    "Seen from above, looking down into a pocket, with the notched side "
-    "toward you: a right-hand helix (turns clockwise going in, like an "
-    "ordinary screw) puts its near leg in the slot on the left, away from "
-    "the notches; a left-hand helix puts it in the slot on the right, toward "
-    "the notches. This is read off the solid at Lamport, not off a spring. "
-    "Whether Gutekunst's L is the left-hand helix is still to be seen.")
-# Note on 'notched side toward you': the slots run from the bore toward the
-# face opposite the notches, so with the notches toward you the slots point
-# away, which is the review's 'slots up' turned onto the bed. Left and right
-# stay as the review gave them: left = -x, away from the notch end (+x).
+    "Seen from above, looking down into a pocket, with the side carrying its "
+    "marks toward you: a right-hand helix (turns clockwise going in, like an "
+    "ordinary screw) puts its near leg in the slot on the left; a left-hand "
+    "helix puts it in the slot on the right. This is read off the solid at "
+    "Lamport, not off a spring. Whether Gutekunst's L is the left-hand helix "
+    "is still to be seen.")
+# The slots run from the bore toward the face opposite the marks, so with the
+# marks toward you the slots point away. Left = -x, right = +x, as in v4.
 
 PIN_D = 3.0            # DIN 6325 m6 nominal
 PRESS_L = 2.0 + 2.0    # both cheeks of finger v5, where the pin is pressed
@@ -67,8 +67,12 @@ PITCH = 7.0
 P_PITCH = 8.4               # pocket to pocket
 MIN_WALL = 1.2              # three 0.4 mm lines
 BAR_H = 8.0
-NOTCH = 0.8
-NOTCH_Y = 7.0               # pocket notches: this far below the mouths
+NOTCH = 0.8                 # bar notches: cut into an edge, kept as in v4
+MARK = 1.5                  # pocket marks: square face, to be counted by eye
+MARK_MIN = 1.5              # smallest mark I accept; 0.8 may not read
+MARK_GAP = 1.0              # between marks of one pocket
+MARK_DEPTH = 0.8            # into the side face; wall to the pin bore stays
+MARK_Y = 7.0                # top edge of a pocket's marks, below the mouths
 GAP = 5.0                   # between bodies on the bed
 
 
@@ -95,6 +99,10 @@ def marks(i):
 
 def pocket_len():
     return P_PITCH * (len(POCKETS) + 1)
+
+
+def pocket_x(i):
+    return P_PITCH * (i + 1)
 
 
 def rot_x90(p):
@@ -153,9 +161,12 @@ def slot_xs():
     return (-LEG_X, LEG_X)
 
 
-def notch_xs(i):
-    x = P_PITCH * (i + 1)
-    return [x + 3.0 + k * 1.6 for k in range(i + 1)]
+def mark_xs(i):
+    """Left edges of pocket i's i+1 marks, the group centred on its mouth."""
+    n = i + 1
+    span = n * MARK + (n - 1) * MARK_GAP
+    x0 = pocket_x(i) - span / 2
+    return [x0 + k * (MARK + MARK_GAP) for k in range(n)]
 
 
 def check():
@@ -194,21 +205,28 @@ def check():
         bad.append("far leg too near the block face")
     if not (min(PRESS) < PIN_D <= max(PRESS)) or min(RUN) <= PIN_D:
         bad.append("brackets do not straddle the pin")
-    # pocket notches: on the face without slots (z = 0 before standing), below
-    # the pocket floor so only the pin bore is near; clear of the next pocket
-    if NOTCH_Y < POCKET_DEPTH + MIN_WALL:
-        bad.append("pocket notches reach the pocket")
-    if NOTCH_Y + NOTCH > BLOCK_W - MIN_WALL:
-        bad.append("pocket notches too near the bed")
-    if BAR_H / 2 - (PIN_D + 0.15) / 2 - NOTCH < MIN_WALL:
-        bad.append("wall from pocket notch to pin bore")
-    for i in range(len(POCKETS)):
-        far = notch_xs(i)[-1] + NOTCH
-        # the last pocket has no next bore, only the block's end
-        nxt = (P_PITCH * (i + 2) - (PIN_D + 0.15) / 2
-               if i + 1 < len(POCKETS) else pocket_len())
-        if far > nxt - MIN_WALL:
-            bad.append(f"notches of pocket {i} near the next bore or the end")
+    # pocket marks: on the face without slots (z = 0 before standing), below
+    # the pocket floor so only the pin bore is behind them
+    if MARK < MARK_MIN:
+        bad.append(f"pocket marks {MARK} mm, smaller than {MARK_MIN}")
+    if MARK_Y < POCKET_DEPTH + MIN_WALL:
+        bad.append("pocket marks reach the pocket")
+    if MARK_Y + MARK > BLOCK_W - MIN_WALL:
+        bad.append("pocket marks too near the bed")
+    if BAR_H / 2 - (PIN_D + 0.15) / 2 - MARK_DEPTH < MIN_WALL:
+        bad.append("wall from pocket mark to pin bore")
+    groups = [(mark_xs(i)[0], mark_xs(i)[-1] + MARK)
+              for i in range(len(POCKETS))]
+    for i, (a, b) in enumerate(groups):
+        # each group must sit nearer its own mouth than any other: it must lie
+        # inside half a pitch either side of it
+        if a < pocket_x(i) - P_PITCH / 2 or b > pocket_x(i) + P_PITCH / 2:
+            bad.append(f"marks of pocket {i} reach past half a pitch")
+        if a < MIN_WALL or b > pocket_len() - MIN_WALL:
+            bad.append(f"marks of pocket {i} near the block's end")
+    for i in range(len(groups) - 1):
+        if groups[i + 1][0] - groups[i][1] < 2 * MARK_GAP:
+            bad.append(f"marks of pockets {i} and {i+1} run together")
     bs = bodies()
     for name, b in bs:
         if abs(b[4]) > 1e-9:
@@ -250,7 +268,7 @@ def bar(name, upright, y0):
 
 
 def scad():
-    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v4", "$fn=96;"]
+    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v5", "$fn=96;"]
     labels = {"bar A": "bar A: hole axis horizontal, printed flat",
               "bar B": "bar B: hole axis vertical, stands on a mouth face"}
     for name, upright, y0 in bar_places():
@@ -261,7 +279,7 @@ def scad():
             f"translate([0,{y0},{BLOCK_W}]) rotate([-90,0,0]) difference() {{",
             f"  cube([{pocket_len()},{BLOCK_W},{BAR_H}]);"]
     for i, p in enumerate(POCKETS):
-        x = P_PITCH * (i + 1)
+        x = pocket_x(i)
         zc = BAR_H / 2
         out += [
             f"  translate([{x},-1,{zc}]) rotate([-90,0,0]) "
@@ -273,11 +291,11 @@ def scad():
         for sx in slot_xs():
             out.append(f"  translate([{x+sx-LEG_SLOT/2:.2f},-0.01,{zc}]) "
                        f"cube([{LEG_SLOT},{LEG_SLOT_L+0.01},{BAR_H}]);")
-        # 1..3 notches name the pocket, on the +x side of it, cut into the
-        # face opposite the slots (z = 0), NOTCH_Y below the mouths
-        for nx in notch_xs(i):
-            out.append(f"  translate([{nx:.2f},{NOTCH_Y},-1]) "
-                       f"cube([{NOTCH},{NOTCH},{NOTCH+1}]);")
+        # 1..3 marks name the pocket, centred under its mouth, cut into the
+        # face opposite the slots (z = 0), MARK_Y below the mouths
+        for mx in mark_xs(i):
+            out.append(f"  translate([{mx:.2f},{MARK_Y},-1]) "
+                       f"cube([{MARK},{MARK},{MARK_DEPTH+1}]);")
     out.append("}")
     return "\n".join(out) + "\n"
 
@@ -294,6 +312,12 @@ if __name__ == "__main__":
           "+-%.1f, %.1f long" % (POCKETS, POCKET_DEPTH, SPRING_LEN, STAND_OUT,
                                  LEG_SLOT, LEG_X, LEG_SLOT_L))
     print("far leg clear of face %.2f mm" % (SPRING_LEN - WIRE - POCKET_DEPTH))
+    for i in range(len(POCKETS)):
+        xs = mark_xs(i)
+        print("pocket %d at x %.1f: %d marks %.1f mm, x %.2f..%.2f" % (
+            i + 1, pocket_x(i), len(xs), MARK, xs[0], xs[-1] + MARK))
+    print("wall behind a mark to the pin bore %.2f mm" % (
+        BAR_H / 2 - (PIN_D + 0.15) / 2 - MARK_DEPTH))
     for name, b in bodies():
         print("%-12s x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % ((name,) + b))
     print(HAND_NOTE)
