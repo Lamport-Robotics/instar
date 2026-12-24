@@ -1,67 +1,72 @@
 <mujoco model="instar">
-  <!-- The model of my body, version 12, 2026-12-22: 0.913 m to the top of the helmet, 22 joints.
+  <!-- The model of my body, version 13, 2026-12-24: 0.913 m to the top of the helmet, 22 joints.
        Axes: x forward, y left, z up.
-       Geometry as in versions 7 to 11, which carry the drawing of my body at real size:
+       Geometry as in versions 7 to 12, which carry the drawing of my body at real size:
          ankle axis 75 mm above the floor; shin 192 mm; thigh 208 mm; hip 475 mm; pelvis centre 494 mm;
          knee motor in the thigh 88 mm above the knee; ankle pitch motor on the ankle axis,
          ankle roll motor in the calf 93 mm above it; hip yaw in the pelvis, roll behind, pitch on the joint;
          waist motor 590 to 639 mm; chest from 639 mm, 150 deep; wrist on the forearm line;
          helmet 130 x 112 x 116 mm, top at 913 mm.
-       What version 12 changes, and why:
-         COMPUTER CONVERTER added. The Jetson gets its own 12 V supply so a servo stall cannot pull it down:
-           Mean Well DDR-60L-12, 52.5 x 90 x 54.5 mm, 209.7 g (TME).
+       What version 13 changes, and why:
+         ARMS COLLIDE. In version 12 every geom of class body met the floor only, so the walk with
+           driven arms learned to pull both hands 35 to 38 mm inside the thighs. A real arm cannot.
+           New contact bit 16: arm geoms (upper arm, elbow, forearm, wrist, hand, shoulder motors) carry it,
+           and the legs, the feet, the pelvis, the hip motors, the chest and the head accept it.
+           Arms still do not meet each other, and the trunk still does not meet the legs, as before.
+           MuJoCo leaves out contacts between a body and its parent, so the upper arm does not meet
+           the chest it hangs from; standing, the upper arm is 27 mm clear of the chest wall anyway.
+         SHOULDER ROLL STOP 4 deg in from hanging, was 10. Standing, a hand meets its thigh between
+           5 and 6 deg in; at 4 deg the replay at Lamport kept the hands 3.6 mm or more clear.
+           Sign: positive roll on the left arm moves the hand to +y, outward, so the inward stop is
+           -4 on the left and +4 on the right. The collision is the real limit; the stop keeps the
+           policy from leaning on contact with its own thigh.
+         DEPTH CAMERA at its real size, 90 x 25 x 25 mm (Intel's page for the D435, the same housing as
+           my D435i), where version 12 had 68 x 15 x 19. Its front 2 mm behind the helmet face.
+           https://www.intelrealsense.com/depth-camera-d435/
+       Unchanged from version 12, 20.16 kg in all. Covers stay at my 2 mm ASA estimate, about 3.5 kg
+       with the shoe uppers. The drawing's 2.5 to 4 mm walls would come to about 5.5 kg; I have not
+       chosen those walls, and the load check will be run again if the covers get thicker.
+       Kept from version 12:
+         COMPUTER CONVERTER Mean Well DDR-60L-12, 52.5 x 90 x 54.5 mm, 209.7 g, on the battery at the left.
            https://www.tme.com/us/en-us/details/ddr-60l-12/dc-dc-converters/mean-well/
-           It stands on the battery at the left: 52.5 across, 90 along the depth from the front, 54.5 tall.
-         The servo converter and the power board move 27.25 mm to the right to make room.
-           Across the chest: servo converter 125.2 + 2 mm gap + computer converter 52.5 = 179.7 mm
-           of about 190 mm inside the walls. Its top is 106.5 mm above the chest floor's reference,
-           under the 136 mm chest top. The computer converter overhangs the battery's left end by 20 mm,
-           so the frame needs a small shelf there.
-         Battery checked against MaxAmps' page today: 140 x 47 x 99 mm, 1212 g. It lies flat, 99 deep,
-           140 across, 47 tall, as in version 10. Nothing in it changed.
-         Whole body 20.16 kg. My parts list now includes this converter in the frame total.
-       Kept from version 11:
-         POWER BOARD a box 90 deep, 110 across, 16.5 tall, flat on the servo converter with a 2 mm gap.
-           Size from the maker's STEP file. MASS UNKNOWN: 0.1 kg placeholder until weighed on the bench.
+         POWER BOARD a box 90 x 110 x 16.5 mm, flat on the servo converter. MASS UNKNOWN: 0.1 kg placeholder.
            https://cdn.shopify.com/s/files/1/0673/6848/5000/files/ROBSTRIDE-Power_supply_board_instructions.pdf?v=1775554492
-         ANKLE MOTORS 0.396 kg each with the GDS68 driver, 92 mm across, 55 mm long (maker's page).
+         ANKLE MOTORS 0.396 kg each with the GDS68 driver, 92 mm across, 55 mm long.
            https://sharingwin.com/product/gim8108-8-robotic-actuator/
-           My parts list still says 0.375 kg per ankle motor and has no power board, so my load check
-           sees about 0.2 kg less than this file.
-         CHEST CONTENTS: battery across the front on the chest floor; servo converter (DDR-120C-12)
-           125.2 x 102 x 32 mm, 0.52 kg, flat on it; computer (Jetson Orin Nano Super kit)
-           100 x 79 x 21 mm, 0.89 kg, upright behind the battery.
-         HANDS 0.25 kg each, six SCS0009 servos each, an estimate until a printed hand is weighed.
+         CHEST CONTENTS: battery 140 x 47 x 99 mm, 1212 g, across the front on the chest floor;
+           servo converter (DDR-120C-12) 125.2 x 102 x 32 mm, 0.52 kg, flat on it;
+           computer (Jetson Orin Nano Super kit) 100 x 79 x 21 mm, 0.89 kg, upright behind the battery.
+           battery: https://maxamps.com/collections/lipo-5450mah-packs/products/lipo-5450-11s-40-7v-battery-pack
+           converter: https://www.bravoelectro.com/ddr-120c-12.html
+           computer: https://www.waveshare.com/jetson-orin-nano-super-developer-kit.htm
+         HANDS 0.25 kg each, six SCS0009 servos each, rigid here, an estimate until a printed hand is weighed.
+           SCS0009 13.2 g: https://pages.switch-science.com/comparison/files/feetech/serial-scs/SCS0009_datasheet.pdf
          COVERS white ASA at 2 mm walls, an estimate. Added to the structure geoms: thigh 0.41,
            shank 0.35, upper arm 0.16, forearm 0.10 (each side), pelvis 0.32, chest 0.76, helmet 0.19.
-           The other 0.19 kg are the two shoe uppers, inside each foot's 0.315 kg.
          FEET 200 x 88 mm, 0.315 kg each: my own printed PAHT-CF shoe on a rubber sole, an estimate.
-         ARMS hang on the line of the shoulder joint, 37.8 mm ahead of the body centre, as drawn.
-         HANDS rigid here: the finger joints do not matter for standing or walking.
        The heel rod couples ankle roll and pitch on the real leg; here they stay separate joints.
-       Sources for the sizes in the chest:
-         battery: https://maxamps.com/collections/lipo-5450mah-packs/products/lipo-5450-11s-40-7v-battery-pack
-         converter: https://www.bravoelectro.com/ddr-120c-12.html
-         computer: https://www.waveshare.com/jetson-orin-nano-super-developer-kit.htm
        No-load speeds (user=, rad/s), pages opened 2026-12-20:
          RS03 200 rpm: https://openelab.com/products/robstride03-integrated-joint-motor-module
          RS06 480 rpm: https://www.roboticscenter.ai/store/product/robstride-06
          RS00 315 rpm: https://www.roboticscenter.ai/store/product/robstride-00
          GIM8108-8 320 rpm: https://actuatorlist.com/actuators/steadywin-gim8108-8
          STS3215 12 V, 0.222 s/60 deg: https://www.feetechrc.com/525603.html
-       SCS0009 13.2 g: https://pages.switch-science.com/comparison/files/feetech/serial-scs/SCS0009_datasheet.pdf
        Joint ranges, damping and armature are still my own placeholders. -->
   <compiler angle="degree" inertiafromgeom="true" autolimits="true"/>
   <option timestep="0.002" integrator="implicitfast"/>
   <default>
     <joint damping="0.5" armature="0.01" limited="true"/>
     <motor ctrllimited="true"/>
-    <!-- contact bits: 1 feet-floor, 2 body-floor, 4 left leg, 8 right leg. -->
-    <default class="body"><geom contype="2" conaffinity="0" rgba="0.3 0.3 0.35 1"/></default>
-    <default class="leg_l"><geom contype="6" conaffinity="8" rgba="0.3 0.3 0.35 1"/></default>
-    <default class="leg_r"><geom contype="10" conaffinity="4" rgba="0.3 0.3 0.35 1"/></default>
-    <default class="foot_l"><geom contype="5" conaffinity="8" friction="0.9 0.02 0.001" rgba="0.1 0.1 0.1 1"/></default>
-    <default class="foot_r"><geom contype="9" conaffinity="4" friction="0.9 0.02 0.001" rgba="0.1 0.1 0.1 1"/></default>
+    <!-- contact bits: 1 feet-floor, 2 body-floor, 4 left leg, 8 right leg, 16 arms.
+         A pair touches if one's contype shares a bit with the other's conaffinity. -->
+    <!-- trunk: pelvis, hip motors, chest and its contents, head. Floor, and arms. -->
+    <default class="body"><geom contype="2" conaffinity="16" rgba="0.3 0.3 0.35 1"/></default>
+    <!-- arms: floor, trunk, legs, feet; not each other -->
+    <default class="arm"><geom contype="18" conaffinity="0" rgba="0.3 0.3 0.35 1"/></default>
+    <default class="leg_l"><geom contype="6" conaffinity="24" rgba="0.3 0.3 0.35 1"/></default>
+    <default class="leg_r"><geom contype="10" conaffinity="20" rgba="0.3 0.3 0.35 1"/></default>
+    <default class="foot_l"><geom contype="5" conaffinity="24" friction="0.9 0.02 0.001" rgba="0.1 0.1 0.1 1"/></default>
+    <default class="foot_r"><geom contype="9" conaffinity="20" friction="0.9 0.02 0.001" rgba="0.1 0.1 0.1 1"/></default>
   </default>
   <worldbody>
     <light pos="0 0 3" dir="0 0 -1"/>
@@ -147,41 +152,42 @@
         <geom name="compute" class="body" type="box" size="0.0105 0.0500 0.0395" pos="-0.0595 0 0.0445" mass="0.89"/>
         <geom name="neckm" class="body" type="cylinder" size="0.0189 0.0152" pos="0 0 0.1360" mass="0.055"/>
 
-        <!-- arms hang on the line of the shoulder joint, as drawn -->
+        <!-- arms hang on the line of the shoulder joint, as drawn; class arm from version 13 -->
         <body name="upper_l" pos="0.0378 0.1407 0.1060">
           <joint name="shoulder_pitch_l" axis="0 1 0" range="-180 60"/>
-          <joint name="shoulder_roll_l" axis="1 0 0" range="-10 120"/>
-          <geom name="shoulderm_l" class="body" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
+          <!-- inward stop 4 deg (was 10): a hand meets its thigh between 5 and 6 deg in -->
+          <joint name="shoulder_roll_l" axis="1 0 0" range="-4 120"/>
+          <geom name="shoulderm_l" class="arm" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
           <!-- 0.088 structure + 0.16 covers -->
-          <geom name="upper_l" class="body" type="box" size="0.0227 0.0220 0.0756" pos="0 0.0106 -0.1097" mass="0.248"/>
-          <geom name="elbowm_l" class="body" type="sphere" size="0.0250" pos="0 0.0106 -0.2005" mass="0.31"/>
+          <geom name="upper_l" class="arm" type="box" size="0.0227 0.0220 0.0756" pos="0 0.0106 -0.1097" mass="0.248"/>
+          <geom name="elbowm_l" class="arm" type="sphere" size="0.0250" pos="0 0.0106 -0.2005" mass="0.31"/>
           <body name="fore_l" pos="0 0.0106 -0.2005">
             <joint name="elbow_l" axis="0 1 0" range="-140 0"/>
             <!-- 0.057 structure + 0.10 covers -->
-            <geom name="fore_l" class="body" type="box" size="0.0189 0.0189 0.0680" pos="0 0 -0.0869" mass="0.157"/>
-            <geom name="wristm_l" class="body" type="box" size="0.0120 0.0170 0.0225" pos="0 0 -0.1300" mass="0.055"/>
+            <geom name="fore_l" class="arm" type="box" size="0.0189 0.0189 0.0680" pos="0 0 -0.0869" mass="0.157"/>
+            <geom name="wristm_l" class="arm" type="box" size="0.0120 0.0170 0.0225" pos="0 0 -0.1300" mass="0.055"/>
             <body name="hand_l" pos="0 0 -0.1550">
               <!-- the wrist turns on the line of the forearm -->
               <joint name="wrist_l" axis="0 0 1" range="-90 90"/>
               <!-- tendon hand, six SCS0009, 125 mm wrist to fingertip, 60 mm palm: 0.25 kg estimate -->
-              <geom name="hand_l" class="body" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.25"/>
+              <geom name="hand_l" class="arm" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.25"/>
             </body>
           </body>
         </body>
 
         <body name="upper_r" pos="0.0378 -0.1407 0.1060">
           <joint name="shoulder_pitch_r" axis="0 1 0" range="-180 60"/>
-          <joint name="shoulder_roll_r" axis="1 0 0" range="-120 10"/>
-          <geom name="shoulderm_r" class="body" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
-          <geom name="upper_r" class="body" type="box" size="0.0227 0.0220 0.0756" pos="0 -0.0106 -0.1097" mass="0.248"/>
-          <geom name="elbowm_r" class="body" type="sphere" size="0.0250" pos="0 -0.0106 -0.2005" mass="0.31"/>
+          <joint name="shoulder_roll_r" axis="1 0 0" range="-120 4"/>
+          <geom name="shoulderm_r" class="arm" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
+          <geom name="upper_r" class="arm" type="box" size="0.0227 0.0220 0.0756" pos="0 -0.0106 -0.1097" mass="0.248"/>
+          <geom name="elbowm_r" class="arm" type="sphere" size="0.0250" pos="0 -0.0106 -0.2005" mass="0.31"/>
           <body name="fore_r" pos="0 -0.0106 -0.2005">
             <joint name="elbow_r" axis="0 1 0" range="-140 0"/>
-            <geom name="fore_r" class="body" type="box" size="0.0189 0.0189 0.0680" pos="0 0 -0.0869" mass="0.157"/>
-            <geom name="wristm_r" class="body" type="box" size="0.0120 0.0170 0.0225" pos="0 0 -0.1300" mass="0.055"/>
+            <geom name="fore_r" class="arm" type="box" size="0.0189 0.0189 0.0680" pos="0 0 -0.0869" mass="0.157"/>
+            <geom name="wristm_r" class="arm" type="box" size="0.0120 0.0170 0.0225" pos="0 0 -0.1300" mass="0.055"/>
             <body name="hand_r" pos="0 0 -0.1550">
               <joint name="wrist_r" axis="0 0 1" range="-90 90"/>
-              <geom name="hand_r" class="body" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.25"/>
+              <geom name="hand_r" class="arm" type="box" size="0.0300 0.0125 0.0625" pos="0 0 -0.0625" mass="0.25"/>
             </body>
           </body>
         </body>
@@ -191,8 +197,9 @@
           <joint name="neck" axis="0 0 1" range="-90 90"/>
           <!-- 0.345 structure + 0.19 covers -->
           <geom name="head" class="body" type="box" size="0.0650 0.0560 0.0580" pos="0 0 0.0730" mass="0.535"/>
-          <geom name="eyes" class="body" type="box" size="0.0076 0.0340 0.0095" pos="0.0570 0 0.0800" mass="0.072"/>
-          <site name="camera" pos="0.0646 0 0.0800" size="0.005"/>
+          <!-- D435i 90 wide, 25 deep, 25 tall; front at x 0.063, 2 mm behind the helmet face -->
+          <geom name="eyes" class="body" type="box" size="0.0125 0.0450 0.0125" pos="0.0505 0 0.0800" mass="0.072"/>
+          <site name="camera" pos="0.0630 0 0.0800" size="0.005"/>
         </body>
       </body>
     </body>
