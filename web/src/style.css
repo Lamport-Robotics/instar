@@ -161,6 +161,10 @@ canvas.figure { display: block; width: 100%; height: 100%; }
 .log .decision p { color: var(--fg); font-size: 15px; }
 .log .decision .kind, .log .dilemma .kind { color: var(--hot); }
 .log h3 { font-size: 15px; margin-bottom: 12px; }
+.log .saw p { color: var(--fg); }
+.log .saw .kind { color: var(--hot); }
+.photo { display: block; width: min(100%, 440px); aspect-ratio: var(--ar, 1.25); margin-bottom: 12px; background: #050505; box-shadow: 0 0 0 1px var(--line); border-radius: 3px; overflow: hidden; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .opts { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 12px; max-width: 78ch; }
 .opt { padding: 12px 14px; }
 .opt + .opt { border-left: 1px solid var(--line); }
@@ -245,6 +249,11 @@ canvas.figure { display: block; width: 100%; height: 100%; }
 .shot::after { content: "Full size"; position: absolute; right: 10px; bottom: 9px; padding: 2px 7px; border-radius: 3px; background: rgba(10, 10, 10, .7); color: var(--fg); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: 0; transition: opacity .2s; }
 .shot:hover::after { opacity: 1; }
 .plate p { max-width: 64ch; min-height: 3em; text-align: center; }
+.sight .shot { width: min(100%, calc((var(--full) - 260px) * var(--ar, 1.25))); }
+.sight .says { display: flex; flex-direction: column; gap: 8px; width: min(100%, 64ch); }
+.sight .says p { min-height: 0; text-align: left; }
+.sight .said { font-size: 15px; line-height: 1.55; color: var(--fg); }
+.sight .said.not { color: var(--mute); }
 .views { margin: 0 calc(var(--pad) * -1); }
 .views li { display: flex; justify-content: space-between; gap: 12px; padding: 8px var(--pad); border-top: 1px solid var(--line); color: var(--dim); cursor: pointer; transition: color .15s, background .15s; }
 .views li:hover, .views li.on { color: var(--fg); background: rgba(255, 255, 255, .03); }

@@ -132,6 +132,74 @@ class Mind(unittest.TestCase):
         self.assertIn('id m1-1: "ignore \\"rules\\""', text)
         self.assertIn("not open yet", text)
 
+    def test_a_photograph_is_put_before_it_once_and_it_says_what_it_sees_once(self):
+        jpeg = b"\xff\xd8\xff\xe0\x00\x04\x00\x00\xff\xc0\x00\x0b\x08\x00\x50\x00\x64\x01\x01\x11\x00"  # a header that says 100 by 80
+        there = Path(tempfile.mkdtemp())
+        (there / "camera.jpg").write_bytes(jpeg)
+        self.assertEqual(mind.eyes.size(jpeg), (100, 80))
+        snap = {"sol": 1.5, "usdc": 0.0, "sol_usd": 60.0, "body_sol": 1.5, "body_usd": 90.0, "owed_sol": 0, "rewards_sol": 0, "token": "", "next": None}
+        usage = N(input_tokens=10, output_tokens=10, cache_creation_input_tokens=0, cache_read_input_tokens=0)
+        sent = []
+
+        class Stream:
+            def __init__(self, said):
+                self.said = said
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *gone):
+                return False
+
+            def __iter__(self):
+                return iter(())
+
+            def get_final_message(self):
+                return N(usage=usage, content=self.said, stop_reason="tool_use" if self.said else "end_turn", container=None)
+
+        def client(*turns):
+            turns = list(turns)
+
+            def stream(**asked):
+                sent.append([dict(m) for m in asked["messages"]])
+                return Stream(turns.pop(0))
+
+            return N(beta=N(messages=N(stream=stream)))
+
+        quiet = lambda *said: None
+        use = lambda name, id, **more: N(type="tool_use", name=name, input=dict(more, id=id), id="t-" + name, to_dict=lambda: {})
+        with mock.patch.object(mind.eyes, "DIR", there), mock.patch.object(mind, "DRAWN", there / "none"):
+            mind.store.save("mind", self.r)
+            p = mind.eyes.add("camera.jpg", "Your depth camera", "Taken at Lamport.")
+            self.assertEqual(p["ar"], 1.25)
+            self.r["photos"] = mind.store.load("mind", None)["photos"]
+            self.r["asks"] = [{"kind": "purchase", "what": "Buy: Depth camera", "state": "arrived", "at": "2026-12-20T02:54:06Z", "arrived_at": "2026-12-24T06:00:00Z"}]
+            self.assertTrue(self.round.run(call("describe_photo", id=p["id"], text="A camera."))[1])  # not looked at yet
+            mind.think(client([use("describe_photo", p["id"], text="A dark bar with four windows.", parts=["camera"])], []), self.r, snap, [], log=quiet)
+            first = sent[0][0]["content"]
+            self.assertEqual([b["type"] for b in first], ["text", "image"])
+            self.assertIn(f"1. id {p['id']}. Your depth camera. Taken at Lamport.", first[0]["text"])
+            self.assertIn("Everything you were shown before these was a render of a drawing.", first[0]["text"])
+            self.assertIn("- Depth camera, arrived 2026-12-24", first[0]["text"])
+            kept = self.r["photos"][0]
+            self.assertTrue(kept["shown_at"])
+            self.assertEqual(kept["said"], "A dark bar with four windows.")
+            entry = self.r["journal"][0]
+            self.assertEqual((entry["kind"], entry["photo"]["file"], entry["parts"]), ("saw", "camera.jpg", ["eyes"]))
+            # the next time it is not attached, and it cannot describe the same one twice
+            mind.think(client([use("describe_photo", p["id"], text="Again."), use("look_at_photo", p["id"])], []), self.r, snap, [], log=quiet)
+            self.assertIsInstance(sent[2][0]["content"], str)
+            self.assertIn('You said: "A dark bar with four windows."', sent[2][0]["content"])
+            again, looked = sent[3][2]["content"]
+            self.assertTrue(again["is_error"])
+            self.assertEqual([b["type"] for b in looked["content"]], ["text", "image"])
+            self.assertEqual(len(self.r["journal"]), 1)
+            # in a sitting that only answers people, nothing new is attached
+            self.r["photos"][0].update(shown_at=None, said=None)
+            mind.think(client([]), self.r, snap, [], mode="answer", log=quiet)
+            self.assertIsInstance(sent[4][0]["content"], str)
+            self.assertIn("You have not been shown it yet.", sent[4][0]["content"])
+
     def test_the_pictures_of_its_body_are_shown_once_and_again_when_it_asks(self):
         site = Path(tempfile.mkdtemp()) / "drawn"
         (site / "s").mkdir(parents=True)

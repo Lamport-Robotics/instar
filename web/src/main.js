@@ -19,6 +19,7 @@ let code = { sig: null, files: [] }; // what it has written, with the text
 let picked = null; // the file open on the code page
 let drawn = null; // the pictures of its body as drawn
 let view = 0; // which of them is up on the body page
+let shown = 0; // which photograph is up on the first page
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const sol = (n) => Number(n || 0).toFixed(3);
@@ -35,7 +36,7 @@ function ago(iso) {
   return `${Math.round(s / 86400)} d ago`;
 }
 
-const KIND = { thought: 'Thought', research: 'Reading', decision: 'Decision', dilemma: 'Dilemma', training: 'Training' };
+const KIND = { thought: 'Thought', research: 'Reading', decision: 'Decision', dilemma: 'Dilemma', training: 'Training', saw: 'Saw' };
 const SKILL = { done: 'Learned', training: 'Training', next: 'Next', asked: 'Asked for' };
 const training = (skills) => {
   const now = skills.find((k) => k.state === 'training' || k.state === 'asked');
@@ -44,7 +45,7 @@ const training = (skills) => {
 };
 const STEP = { done: 'Done', doing: 'Now', next: 'Next' };
 const cell = () => (state.body.cell_mm || 12.5) / 1000;
-const STATUS = { planned: 'Planned', saving: 'Saving', ordered: 'Ordered', partly: 'Partly ordered', owned: 'Owned', learned: 'Learned', next: 'Next', later: 'Later', asked: 'Asked to buy' };
+const STATUS = { planned: 'Planned', saving: 'Saving', ordered: 'Ordered', partly: 'Partly ordered', arrived: 'Arrived', owned: 'Arrived', learned: 'Learned', next: 'Next', later: 'Later', asked: 'Asked to buy' };
 const ORDER = { asked: 'Asked to buy', funded: 'Paid for', ordered: 'Ordered', arrived: 'Arrived' };
 const IDEA = { read: 'Read', adopted: 'Taken', declined: 'Not taken' };
 const about = (ids) => (ids && ids.length ? ` data-parts="${esc(ids.join(','))}"` : '');
@@ -88,8 +89,12 @@ function entry(e) {
     const opt = (o) => `<div class="opt${o.chosen ? ' on' : ''}"><b>${esc(o.label)}</b><p>${esc(o.text)}</p></div>`;
     return `<li class="dilemma">${head}<div><h3>${esc(e.text)}</h3><div class="opts">${e.options.map(opt).join('')}</div><p>${esc(e.verdict)}</p></div></li>`;
   }
-  return `<li class="${esc(e.kind)}"${about(e.parts)}>${head}<div><p>${esc(e.text)}</p>${sources(e.sources)}</div></li>`;
+  const photo = e.photo ? `<a class="photo" href="/photos/${esc(e.photo.file)}" target="_blank" rel="noopener" style="--ar:${Number(e.photo.ar) || 1.25}"><img src="/photos/${esc(e.photo.file)}" alt="${esc(e.photo.title)}" loading="lazy" /></a>` : '';
+  return `<li class="${esc(e.kind)}"${about(e.parts)}>${head}<div>${photo}<p>${esc(e.text)}</p>${sources(e.sources)}</div></li>`;
 }
+
+const arrived = (n) => `${n} ${n === 1 ? 'part has' : 'parts have'} arrived`;
+const seen = (p) => (p.said ? esc(p.said) : 'It has not looked at this one yet.');
 
 const views = {
   '/': {
@@ -97,6 +102,8 @@ const views = {
     html: (s) => {
       const b = s.body.numbers;
       const n = s.wallet.next;
+      const photos = s.photos || [];
+      const up = photos[shown] || photos[0];
       const stage = (i, title, text) => `
         <div class="cell${i ? '' : ' nol'}" style="--d:${i * 0.08}s">
           <span class="label"><span>Instar ${i}</span>${i === s.stage.n ? '<span class="chip">Now</span>' : ''}</span>
@@ -113,7 +120,7 @@ const views = {
           <div style="--d:.4s"><b data-scr>${s.wallet.split.body}%</b><span>Of what it earns goes to its body</span></div>
         </aside>
         <div class="alive"><canvas role="img" aria-label="The body Instar is buying, as drawn. Its head turns toward the pointer."></canvas></div>
-        <div class="seed up"><i></i><span><b>Instar ${s.stage.n}</b>The body it is buying, as drawn.<br>${b.owned ? `${b.owned} of ${b.parts} parts are on the bench.` : 'Nothing is built yet.'}<em data-live-lit${s.mind === 'thinking' ? '' : ' hidden'}>Its lenses are lit: it is thinking now.</em></span></div>
+        <div class="seed up"><i></i><span><b>Instar ${s.stage.n}</b>The body it is buying, as drawn.<br>${b.owned ? `${arrived(b.owned)}. Nothing is built yet.` : 'Nothing is built yet.'}<em data-live-lit${s.mind === 'thinking' ? '' : ' hidden'}>Its lenses are lit: it is thinking now.</em></span></div>
         <h1>${lines('An AI with a wallet', 'and no body')}</h1>
         <p class="hero-say fade">Instar earns from its token on pump.fun, reads the web, and buys itself a humanoid body one part at a time. Everything it reads, decides and spends is on this page.${s.wallet.token ? `<span class="ca"><button type="button" data-copy="${esc(s.wallet.token)}" title="Copy the token address">${esc(s.wallet.token)}</button><a class="more" href="https://pump.fun/coin/${esc(s.wallet.token)}" target="_blank" rel="noopener">pump.fun <span>→</span></a></span>` : ''}</p>
       </section>
@@ -146,6 +153,19 @@ const views = {
         </div>
       </section>
 
+      ${photos.length ? `
+      <section class="sec drawnp sight" data-r="sight">
+        <div class="cell nol">
+          <span class="label">What it has seen</span>
+          <p class="dim">Photographs of real things, taken at Lamport and put before Instar. What it says it sees is beside each one, as it wrote it.</p>
+          <ul class="views">${photos.map((p, i) => `<li data-shown="${i}" tabindex="0"${p === up ? ' class="on"' : ''}><span>${esc(p.title)}</span><em>${day(p.at)}</em></li>`).join('')}</ul>
+        </div>
+        <div class="cell plate" style="--d:.08s">
+          <a class="shot" href="/photos/${esc(up.file)}" target="_blank" rel="noopener" style="--ar:${Number(up.ar) || 1.25}"><img src="/photos/${esc(up.file)}" alt="${esc(up.title)}" /></a>
+          <div class="says"><span class="label" id="sawwhen">${up.said ? `Instar, ${ago(up.said_at)}` : 'Instar'}</span><p class="said${up.said ? '' : ' not'}" id="sawsaid">${seen(up)}</p><p class="dim" id="sawwhat">${esc(up.text)}</p></div>
+        </div>
+      </section>` : ''}
+
       <section class="sec money" data-r="money">
         <span class="label">Where the money goes</span>
         <div class="split">${Array.from({ length: 50 }, (_, i) => `<i${i >= s.wallet.split.body / 2 ? ' class="b"' : ''}></i>`).join('')}</div>
@@ -161,7 +181,7 @@ const views = {
         <div class="stages" style="margin-top:18px">
           ${stage(0, 'A mind and nothing else', 'A wallet, this page and the ability to read. It works out how tall it can afford to be.')}
           ${stage(1, 'A body in simulation', 'It builds the humanoid in simulation and trains it to stand and walk before a single part is bought.')}
-          ${stage(2, 'The first parts', 'One motor on a bench, then the legs. The cells turn white the day a part arrives.')}
+          ${stage(2, 'The first parts', 'Parts arrive one at a time and are photographed for it. A part turns solid white the day it is in hand.')}
           ${stage(3, 'A body that walks', 'Every new part is learned on the real robot. What breaks stays on the page.')}
         </div>
       </section>
@@ -196,6 +216,34 @@ const views = {
       figs.push(body);
       page.querySelectorAll('.stages .fig').forEach((el) => mount(el, { step: Number(el.dataset.step), unit: cell() * 2 }));
       mount(page.querySelector('.fig.main'), { hover: true });
+      const frame = page.querySelector('.sight .shot');
+      if (frame) {
+        const img = frame.querySelector('img');
+        const show = (i) => {
+          if (i === shown) return;
+          shown = i;
+          const p = s.photos[i];
+          page.querySelectorAll('.sight .views li').forEach((li, k) => li.classList.toggle('on', k === i));
+          frame.classList.add('swap');
+          const next = new Image();
+          next.onload = () => {
+            if (shown !== i) return; // another one was asked for while this loaded
+            frame.style.setProperty('--ar', Number(p.ar) || 1.25);
+            frame.href = img.src = next.src;
+            img.alt = p.title;
+            page.querySelector('#sawwhen').textContent = p.said ? `Instar, ${ago(p.said_at)}` : 'Instar';
+            page.querySelector('#sawsaid').textContent = p.said || 'It has not looked at this one yet.';
+            page.querySelector('#sawsaid').classList.toggle('not', !p.said);
+            page.querySelector('#sawwhat').textContent = p.text;
+            frame.classList.remove('swap');
+          };
+          next.src = `/photos/${p.file}`;
+        };
+        page.querySelectorAll('.sight .views li').forEach((li) => {
+          li.addEventListener('click', () => show(Number(li.dataset.shown)));
+          li.addEventListener('keydown', (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), show(Number(li.dataset.shown))));
+        });
+      }
       return {
         money: (el) => el.querySelectorAll('.split i').forEach((c, i) => setTimeout(() => c.classList.add('on'), 200 + i * 22)),
         think: (el) => type(el.querySelector('.now'), thinking(s)),
@@ -231,7 +279,7 @@ const views = {
         return `<li${about(l.parts)} title="${esc(l.pose)}"><span>${esc(l.joint)}</span><span class="cells">${Array.from({ length: 24 }, (_, i) => `<i class="${i < on ? (i >= 20 ? 'over' : 'on') : ''}${i === 20 ? ' mark' : ''}"></i>`).join('')}</span><b class="${l.used > 1 ? 'hot' : ''}">${l.used == null ? `${l.need_nm} N m` : `${Math.round(l.used * 100)}%`}</b></li>`;
       };
       const shot = drawn && drawn.views && (drawn.views[view] || drawn.views[0]);
-      const row = (p) => `<li data-parts="${esc(p.id)}"><span>${esc(p.name)}</span><em class="chip ${p.status === 'planned' ? 'q' : ''}">${p.status === 'partly' ? `${p.have} of ${p.need} ordered` : STATUS[p.status] || esc(p.status)}</em></li>`;
+      const row = (p) => `<li data-parts="${esc(p.id)}"><span>${esc(p.name)}</span><em class="chip ${p.status === 'planned' ? 'q' : p.status === 'arrived' ? 'w' : ''}">${p.status === 'partly' ? `${p.have} of ${p.need} ordered` : STATUS[p.status] || esc(p.status)}</em></li>`;
       return `
       <section class="bodyp in">
         <div class="cell nol">
@@ -248,7 +296,7 @@ const views = {
         </div>
         <div class="cell stagefig"><span class="label">${b.parts.length ? `${esc(b.view || 'Side view')}. One cell is ${b.cell_mm || 12.5} mm.` : 'Nothing to draw yet'}</span>${fig('main')}<span class="dim" id="pointed">${b.parts.length ? 'Point at a part.' : 'One cell. That is all of it so far.'}</span></div>
         <div class="cell">
-          <span class="label">${b.numbers.ordered || 0} of ${b.numbers.parts} parts ordered</span>
+          <span class="label">${b.numbers.ordered || 0} of ${b.numbers.parts} parts ordered${b.numbers.owned ? `, ${b.numbers.owned} arrived` : ''}</span>
           ${b.parts.length ? `<ul class="parts">${b.parts.map(row).join('')}</ul>` : none('No parts chosen yet.')}
           ${b.versions.length ? `<span class="label push">Why this body</span>${b.versions.map((v) => `<p class="dim">${esc(v.why)}</p>`).join('')}` : ''}
         </div>
@@ -590,6 +638,7 @@ function tape(s) {
     ['Stage', `Instar ${s.stage.n}`],
     ['Body', s.body.parts.length ? `v${s.body.version}` : 'None yet'],
     ['Parts ordered', `${b.ordered || 0}/${b.parts}`],
+    ...(b.owned ? [['Parts arrived', `${b.owned}/${b.parts}`]] : []),
     n ? ['Saving for', `${n.part} ${pct(n.have_usd, n.price_usd)}%`] : ['Paid for parts', s.wallet.paid_usd ? `$${cash(s.wallet.paid_usd)}` : 'Nothing yet'],
     ['Training', training((s.training || {}).skills || [])],
     ['Token', s.wallet.token ? 'live on pump.fun' : 'not open yet'],
@@ -626,7 +675,7 @@ function live() {
 }
 
 // what would make the page out of date: something new written, bought, asked or answered
-const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).map((a) => a.state + (a.kast || '')).join(), codeSig(s), (s.reviews || []).length, s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join(), (s.orders || []).map((o) => o.state).join(), s.body.numbers.ordered, s.wallet.paid_usd].join('|');
+const shape = (s) => [(s.journal[0] || {}).at, s.body.version, s.ideas.length, JSON.stringify(s.plan || []), (s.asks || []).map((a) => a.state + (a.kast || '')).join(), codeSig(s), (s.reviews || []).length, s.wallet.token, (s.wishlist || []).map((w) => w.status + w.price_sol).join(), (s.orders || []).map((o) => o.state).join(), s.body.numbers.ordered, s.body.numbers.owned, s.stage.n, (s.photos || []).map((p) => p.id + (p.said ? 1 : 0)).join(), s.wallet.paid_usd].join('|');
 
 function soft() {
   const y = window.scrollY;

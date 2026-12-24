@@ -37,6 +37,15 @@ class Body(unittest.TestCase):
         self.assertEqual(body.build(1.0, {}, {}, frame)["numbers"]["ordered"], len(body.MAKES["frame"]))
         self.assertEqual(body.build(1.0, {}, {})["numbers"]["ordered"], 0)
 
+    def test_a_part_that_has_arrived_says_so_and_still_counts_as_ordered(self):
+        buy = lambda state, **covers: {"kind": "purchase", "state": state, "covers": covers}
+        b = body.build(1.0, {}, {}, [buy("arrived", eyes=1), buy("arrived", hip_l=1), buy("ordered", hip_l=2, ankle_l=2)])
+        by = {p["id"]: p for p in b["parts"]}
+        self.assertEqual((by["eyes"]["status"], by["eyes"]["here"]), ("arrived", 1))
+        self.assertEqual((by["hip_l"]["status"], by["hip_l"]["have"], by["hip_l"]["here"]), ("ordered", 3, 1))  # one of its three motors is in hand
+        self.assertEqual((by["ankle_l"]["status"], by["ankle_l"]["here"]), ("ordered", 0))
+        self.assertEqual((b["numbers"]["owned"], b["numbers"]["ordered"]), (1, 3))
+
     def test_a_chosen_motor_is_named_on_its_parts(self):
         b = body.build(1.0, {"knee": motor("K1", 300, nm=120)}, {})
         by = {p["id"]: p for p in b["parts"]}

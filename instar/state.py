@@ -21,8 +21,27 @@ UNBORN = {
     "plan": [],
     "asks": [],
     "orders": [],
+    "photos": [],
 }
 TESTS = [("stand", "Stand"), ("walk", "Walk"), ("climb stairs", "Climb stairs"), ("carry something", "Carry something")]
+STAGES = ["Mind only", "A body in simulation", "The first parts", "A body that walks"]
+
+
+def _stage(rec):
+    """Which instar it is in, from what has happened: something tried in simulation, then a first part in hand."""
+    here = sorted(a.get("arrived_at") or a["at"] for a in rec["asks"] if a.get("kind") == "purchase" and a.get("state") == "arrived")
+    if here:
+        return {"n": 2, "title": STAGES[2], "since": here[0]}
+    tried = sorted(a.get("tested_at") or a["at"] for a in rec["asks"] if a.get("kind") == "training" and a.get("state") in ("tested", "done"))
+    if tried:
+        return {"n": 1, "title": STAGES[1], "since": tried[0]}
+    return {"n": 0, "title": STAGES[0], "since": rec.get("born")}
+
+
+def _photos(rec):
+    """The photographs taken at Lamport, newest first, each with what it said it saw."""
+    keep = ("id", "at", "title", "text", "file", "ar", "said", "said_at")
+    return [{k: p.get(k) for k in keep} for p in (rec.get("photos") or [])[:40]]
 
 
 def _note(skills):
@@ -74,7 +93,8 @@ def compose(live):
     rate = max((r for r in (store.load("rate", None), getattr(live, "rate", None)) if r), key=lambda r: r["at"], default=None)  # the newer reading
     if rec:
         s["now"] = rec["now"]
-        s["stage"]["since"] = rec["born"]
+        s["stage"] = _stage(rec)
+        s["photos"] = _photos(rec)
         s["journal"] = rec["journal"][:80]
         s["plan"] = rec["plan"]
         s["asks"] = rec["asks"][:12]

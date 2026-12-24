@@ -44,5 +44,25 @@ class Orders(unittest.TestCase):
         self.assertEqual((waist["what"], waist["price_usd"], waist["state"], waist["parts"], waist["tx"]), ("Waist motor", 256.99, "ordered", ["waist"], "abc"))
         self.assertEqual((board["what"], board["price_usd"], board["parts"]), ("Power board", None, []))
 
+
+class Stage(unittest.TestCase):
+    def test_the_instar_follows_what_has_happened(self):
+        rec = {"born": "2026-12-19T18:11:22Z", "asks": [{"kind": "purchase", "state": "ordered", "at": "2026-12-20T02:54:06Z"}]}
+        self.assertEqual(state._stage(rec), {"n": 0, "title": "Mind only", "since": "2026-12-19T18:11:22Z"})
+        rec["asks"].insert(0, {"kind": "training", "test": "stand", "state": "tested", "at": "2026-12-20T05:00:00Z", "tested_at": "2026-12-20T09:00:00Z"})
+        self.assertEqual(state._stage(rec), {"n": 1, "title": "A body in simulation", "since": "2026-12-20T09:00:00Z"})
+        rec["asks"][1].update(state="arrived", arrived_at="2026-12-24T06:00:00Z")
+        self.assertEqual(state._stage(rec), {"n": 2, "title": "The first parts", "since": "2026-12-24T06:00:00Z"})
+
+
+class Photos(unittest.TestCase):
+    def test_a_photograph_is_shown_with_what_it_said_and_nothing_else(self):
+        rec = {"photos": [{"id": "ab12cd", "at": "2026-12-24T06:00:00Z", "title": "Camera", "text": "Taken at Lamport.", "file": "camera.jpg", "ar": 1.25, "shown_at": "2026-12-24T06:10:00Z", "said": "A dark bar with four windows.", "said_at": "2026-12-24T06:11:00Z"}]}
+        (shown,) = state._photos(rec)
+        self.assertEqual((shown["file"], shown["said"], shown["ar"]), ("camera.jpg", "A dark bar with four windows.", 1.25))
+        self.assertNotIn("shown_at", shown)
+        self.assertEqual(state._photos({}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

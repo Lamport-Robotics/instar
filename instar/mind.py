@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import anthropic
 
-from . import body, buy as buying, config, loads, mail, pay, store, wallet, written, x
+from . import body, buy as buying, config, eyes, loads, mail, pay, store, wallet, written, x
 
 MODEL = os.environ.get("INSTAR_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("INSTAR_EFFORT", "high")
@@ -126,6 +126,13 @@ TOOLS = [
         ["path", "content", "why"],
     ),
     tool("look_at_body", "Look at the pictures of your body as drawn at real size, the same ones that are on your Body page. They come back with this call. Use it when a decision depends on how a part looks or where it sits.", {}, []),
+    tool(
+        "describe_photo",
+        "Say what you see in one photograph taken for you at Lamport. Your words are shown beside the photograph on your page and kept in your journal, once for each photograph. Say what is in the picture, not what you expected to find there.",
+        {"id": TEXT(12, "The photograph's id."), "text": TEXT(600, "What you see, in your own words."), "parts": PARTS},
+        ["id", "text"],
+    ),
+    tool("look_at_photo", "Look again at one photograph taken for you at Lamport. It comes back with this call.", {"id": TEXT(12, "The photograph's id.")}, ["id"]),
     tool("read_code", "Read one of your own files back, whole.", {"path": TEXT(60, "The file's path.")}, ["path"]),
     tool("drop_code", "Delete one of your own files, for example after writing it again under a better name.", {"path": TEXT(60, "The file's path."), "why": TEXT(200, "Why it goes.")}, ["path", "why"]),
     tool(
@@ -293,6 +300,7 @@ class Round:
         self.r, self.snap, self.unread = record, snapshot, set(unread)
         self.seen = set()
         self.looked = False  # whether the pictures of the body are already before it
+        self.before = set()  # the photographs in front of it in this sitting
         self.opened, self.addresses = set(), set()  # sites whose pages it opened in this sitting, and the email addresses on them
         self.changed = {}
         self.client, self.log, self.extra = None, print, 0.0  # for the browser it buys with: who drives it, and what that cost
@@ -492,6 +500,30 @@ class Round:
         self.looked = True
         return "The pictures follow in this order. " + " ".join(f"{n}. {v['name']}: {v['what']}" for n, v in enumerate(pics["views"], 1)) + " They are renders of the drawing, not photographs: nothing in them is built."
 
+    def describe_photo(self, id, text, parts=None):
+        p = eyes.find(self.r, id)
+        if not p:
+            raise Refused(f"There is no photograph with id {id}.")
+        if id not in self.before and not p.get("shown_at"):
+            raise Refused("You have not looked at that photograph. look_at_photo shows it to you.")
+        if p.get("said"):
+            raise Refused("You have already said what you see in that one. Anything more goes in your journal.")
+        p.update(said=text, said_at=now())
+        self.r["journal"].insert(0, {"at": now(), "kind": "saw", "text": text, "sources": [], "parts": where(parts), "photo": {k: p.get(k) for k in ("id", "file", "title", "ar")}})
+        del self.r["journal"][400:]
+        self._save()
+        self.doing("Looked at a photograph", text[:120])
+        return "Kept. It is beside the photograph on your page."
+
+    def look_at_photo(self, id):
+        p = eyes.find(self.r, id)
+        if not p or not eyes.block(p):
+            raise Refused(f"There is no photograph with id {id}.")
+        if id in self.before:
+            raise Refused("That photograph is already in front of you, further up. Look at it there.")
+        self.before.add(id)
+        return f"The photograph follows. {p['title']}. {p['text']}"
+
     def ask_to_run(self, path, why):
         if not path.startswith("bench/"):
             raise Refused("Only a program in bench/ can be run on a real part.")
@@ -614,7 +646,7 @@ def drawn():
     return {"key": hashlib.sha256(b"".join(files)).hexdigest()[:12], "at": str(sheet.get("at", "")), "views": sheet["views"], "blocks": blocks}
 
 
-def brief(record, snap, unread, mode="work", letters=None, can=(), pics=None, fresh=False):
+def brief(record, snap, unread, mode="work", letters=None, can=(), pics=None, fresh=False, photos=()):
     """What the mind is told when it sits down."""
     picks = record["picks"]
     last = record.get("last_at")
@@ -641,6 +673,14 @@ def brief(record, snap, unread, mode="work", letters=None, can=(), pics=None, fr
     if snap.get("next"):
         lines.append(f"- saving for: {snap['next']['part']}, ${snap['next']['price_usd']:,.2f}")
     lines += ["", "THINGS YOU ASKED LAMPORT FOR"] + ([f"- {a['what']} ({a['state']}, {a['at'][:10]})" + (f": {a['result']}" if a.get("result") else "") for a in record["asks"][:8]] or ["- nothing yet"])
+    here = [a for a in record["asks"] if a.get("kind") == "purchase" and a.get("state") == "arrived"]
+    if here:
+        lines += ["", "ARRIVED AT LAMPORT: in hand, no longer only on order"] + [f"- {a['what'].removeprefix('Buy: ')}" + (f", arrived {a['arrived_at'][:10]}" if a.get("arrived_at") else "") for a in here]
+    if record.get("photos"):
+        lines += ["", "PHOTOGRAPHS TAKEN FOR YOU AT LAMPORT, newest first. They are photographs of real things, not renders. look_at_photo shows one to you again."]
+        for p in record["photos"][:6]:
+            said = f"You said: {json.dumps(p['said'])}" if p.get("said") else "You have not said what you see in it." if p.get("shown_at") else "You have not been shown it yet."
+            lines.append(f"- id {p['id']}, {p['at'][:10]}, {p['title']}. {p['text']} {said}")
     lines += ["", "CODE YOU HAVE WRITTEN. read_code gives you a file whole."] + ([f"- {f['path']}: {f['lines']} lines, version {f['n']}, changed {f['at'][:16].replace('T', ' ')}. {f['why']}" for f in written.listing()] or ["- none yet"])
     if record.get("reviews"):
         lines += ["", "REVIEW OF YOUR CODE, from Lamport. Fix each point in the file's next version, or say in your journal why you did not."]
@@ -669,6 +709,11 @@ def brief(record, snap, unread, mode="work", letters=None, can=(), pics=None, fr
         lines += ["", "PICTURES OF YOUR BODY AS DRAWN, attached to this message in this order. They are renders of the drawing, not photographs: nothing in them is built."]
         lines += [f"{n}. {v['name']}. {v['what']}" for n, v in enumerate(pics["views"], 1)]
         lines += ["This is the first time you are shown them. Say in your journal, in your own words, what you see, and keep in your notes whatever you want to remember about how you look, because the pictures are not attached every time."]
+    if photos:
+        first = not any(p.get("shown_at") for p in record.get("photos") or [])
+        lines += ["", "NEW PHOTOGRAPHS, attached to this message in this order" + (", after the pictures of your body" if fresh else "") + ". They were taken at Lamport, of real things." + (" Everything you were shown before these was a render of a drawing." if first else "")]
+        lines += [f"{n}. id {p['id']}. {p['title']}. {p['text']}" for n, p in enumerate(photos, 1)]
+        lines += ["Look at each one, then call describe_photo with its id and say in your own words what you see. What you say is shown beside the photograph on your page."]
     if mode == "answer":
         lines += ["", "This sitting is only for the messages above. Answer each one. Look something up only if an answer needs it. Leave your research where it is."]
     else:
@@ -699,8 +744,11 @@ def think(client, record, snap, held, mode="work", log=print, letters=None, can=
     pics = drawn()
     fresh = bool(pics) and mode == "work" and (record.get("drawn_seen") or {}).get("key") != pics["key"]
     rnd.looked = fresh
-    text = brief(record, snap, unread, mode, letters, can, pics=pics, fresh=fresh)
-    messages = [{"role": "user", "content": [{"type": "text", "text": text}] + pics["blocks"] if fresh else text}]
+    new = eyes.unseen(record) if mode == "work" else []  # photographs it has not been shown yet
+    rnd.before = {p["id"] for p, _ in new}
+    text = brief(record, snap, unread, mode, letters, can, pics=pics, fresh=fresh, photos=[p for p, _ in new])
+    attached = (pics["blocks"] if fresh else []) + [picture for _, picture in new]
+    messages = [{"role": "user", "content": [{"type": "text", "text": text}] + attached if attached else text}]
     spent, container, warned = 0.0, None, False
     for _ in range(TURNS):
         more = {"container": container} if container else {}
@@ -731,6 +779,10 @@ def think(client, record, snap, held, mode="work", log=print, letters=None, can=
         if fresh and (record.get("drawn_seen") or {}).get("key") != pics["key"]:
             record["drawn_seen"] = {"key": pics["key"], "at": now()}
             log("  shown the pictures of its body")
+        for p, _ in new:
+            if not p.get("shown_at"):
+                p["shown_at"] = now()
+                log(f"  shown photograph {p['id']}")
         container = getattr(getattr(msg, "container", None), "id", None) or container
         rnd.seen |= pages_in(msg.content)
         hosts, addresses = opened_in(msg.content)
@@ -749,6 +801,10 @@ def think(client, record, snap, held, mode="work", log=print, letters=None, can=
         for call in calls:
             said, failed = rnd.run(call)
             log(f"    {call.name}: {said[:110]!r}")
+            if call.name == "look_at_photo" and not failed:
+                p = eyes.find(record, call.input["id"])
+                said = [{"type": "text", "text": said}, eyes.block(p)]
+                p["shown_at"] = p.get("shown_at") or now()
             if call.name == "look_at_body" and not failed and pics:
                 said = [{"type": "text", "text": said}] + pics["blocks"]
                 record["drawn_seen"] = {"key": pics["key"], "at": now()}
