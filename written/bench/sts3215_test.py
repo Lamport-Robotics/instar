@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """First bench test of one Feetech STS3215 servo (12 V), for my wrists and neck.
-Version 2: answers the review of version 1 (see the end of this header).
+Version 3: answers the review of version 2 (see the end of this header).
 
 Needs:
   Python 3.8+, pyserial (only for a real run; the dry run needs nothing).
   Adapter: Feetech FE-URT-1 USB to serial bus board. The port name it gets
     (/dev/ttyUSB0, /dev/ttyACM0, COM3) is not on any page I read; pass it
     with --port. Whether the adapter echoes what is sent is also not on any
-    page I read; an echo would show up as "no or bad reply" and stop the run.
+    page I read. A reply that is byte for byte the packet just sent is
+    reported as an adapter echo, not as a servo fault.
     Bus speed 1,000,000 baud, the factory default.
   Supply: 12 V bench supply into the adapter's servo input, current limit
     set to 2 A on the supply. Waveshare's ST3215 page gives 6 to 12.6 V;
     this program refuses to run above 12.6 V or below 10 V.
   Clamping: servo body screwed to a plate or held in a vice. Horn free, with
     nothing in reach of it. Nothing hangs on the horn in this first test.
+    Do not touch the horn between the two questions: the program checks it
+    has not moved and stops if it has.
 
 What it does, in order:
   1. Pings the servo and switches torque off (address 40 = 0).
@@ -22,12 +25,15 @@ What it does, in order:
      means. The speed count and the time limit are set from it.
   3. First question at the keyboard.
   4. Sets torque limit (48), speed (46), acceleration (41) in RAM, reads all
-     three back.
+     three back, then reads torque enable (40). If any of those writes has
+     switched torque on, it says so and stops.
   5. Second question at the keyboard, BEFORE the goal is written, because a
      goal write may switch torque on by itself.
-  6. Goal = present position, reads 40 back and logs it, torque on.
-  7. Turns MOVE_DEG toward the middle of the range and back, reading state.
-  8. Switches torque off.
+  6. Reads the position again. If the horn moved more than RECHECK_STEPS
+     since step 2, it stops: a goal of the old start would drive it back.
+  7. Goal = present position, reads 40 back and logs it, torque on.
+  8. Turns MOVE_DEG toward the middle of the range and back, reading state.
+  9. Switches torque off.
 It writes no EEPROM address and never unlocks the EEPROM (address 55).
 
 Register map from Waveshare's ST servo memory table:
@@ -42,19 +48,20 @@ Register map from Waveshare's ST servo memory table:
   Current 6.5 mA per unit. Torque limit 0..1000 in 0.1 %.
   Status byte bits (section 2.1): 1 voltage, 2 angle sensor, 4 temperature,
   8 current, 32 overload.
+  The table does not say which writes switch torque on; step 4 and step 7
+  record what the real servo does.
 Packet: FF FF id len instr params checksum, len = params + 2,
   checksum = ~(id + len + instr + params) & 0xFF. Ping 1, read 2, write 3.
 
-Review of v1 and what changed:
-  - speed unit read from phase bit 2, speed and time limit follow it;
-  - second question now comes before the goal write; 40 read back after it;
-  - current at 69 decoded with bit 15 as sign (Waveshare's SMS_STS.cpp,
-    not the table), size compared with the limit;
-  - move goes toward the middle: down when the start is above 2048;
-  - VOLT_MAX 12.6 V, the top of the ST3215 page's range;
-  - acceleration read back with torque limit and speed;
-  - the second question warns that a killed program leaves torque on;
-  - status bits are named in the log.
+Review of v2 and what changed in v3:
+  - position read again after the second question; stop if it moved;
+  - torque enable (40) read right after the three settings, stop if 1;
+  - a reply equal to the packet just sent is named as an adapter echo, and
+    the torque-off message then points at the adapter, not the supply;
+  - the pretend servo moves at the commanded speed in real time, so the
+    dry run now exercises the time limit; it can also be told to echo,
+    to switch torque on at a given write, or to have its horn turned while
+    the second question waits (--fake-*, dry run only).
 
 Default is a dry run with a pretend servo. A real run needs --real.
 """
@@ -68,6 +75,7 @@ MAX_DEG_S = 90.0        # refuse a speed count that would mean more than this
 ACC = 10                # 87 deg/s^2; 0 would mean maximum acceleration
 MOVE_DEG = 15.0         # the move away and back
 MAX_MOVE_DEG = 20.0     # refuse any goal further than this from the start
+RECHECK_STEPS = 12      # about 1 deg; more movement than this between the questions stops the run
 MAX_CURRENT_A = 1.0     # stop if the servo reports more; a free horn should draw far less
 MAX_TEMP_C = 60         # stop above this
 VOLT_MIN, VOLT_MAX = 10.0, 12.6  # ST3215 page: 6 to 12.6 V; under 10 V something is wrong with the 12 V supply
@@ -86,7 +94,12 @@ class Stop(Exception):
     pass
 
 
+class Echo(Stop):
+    pass
+
+
 LOG = None
+FAKE = None   # the pretend servo, in a dry run only
 
 
 def log(msg):
@@ -138,16 +151,24 @@ def speed_plan(phase):
 
 
 class FakeServo:
-    """Pretend servo on the same packet format, for dry runs.
+    """Pretend servo on the same packet format, for dry runs only.
     phase: value of address 18; start: starting position;
-    goal_enables: a goal write switches torque on, as the review suspects;
+    enable_on: address whose write switches torque on by itself (42 goal,
+      46 speed, 48 torque limit, 41 acc) or None;
+    echo: return every packet sent ahead of the reply, like an echoing adapter;
+    nudge: steps the horn is turned by hand while the second question waits;
+    real_unit: steps/s per count actually used, to test a lying phase byte;
     signed_current: sets bit 15 of current when turning down."""
-    def __init__(self, sid, phase=0, start=2048, goal_enables=True, signed_current=True):
+    def __init__(self, sid, phase=0, start=2048, enable_on=ADDR_GOAL, echo=False,
+                 nudge=0, real_unit=None, signed_current=True):
         self.sid, self.mem, self.out = sid, bytearray(80), b""
-        self.goal_enables, self.signed_current = goal_enables, signed_current
+        self.enable_on, self.echo, self.nudge = enable_on, echo, nudge
+        self.real_unit, self.signed_current = real_unit, signed_current
         self.mem[ADDR_ID], self.mem[ADDR_PHASE] = sid, phase
+        self.pos = float(start)
         self._w2(ADDR_POS, start); self._w2(ADDR_GOAL, start)
         self.mem[ADDR_VOLT], self.mem[ADDR_TEMP] = 121, 28
+        self.questions = 0
         self.t = time.time()
 
     def _w2(self, a, v):
@@ -156,38 +177,53 @@ class FakeServo:
     def _r2(self, a):
         return self.mem[a] | (self.mem[a + 1] << 8)
 
+    def question(self):
+        """Called at each question in a dry run: the second one is where a hand may turn the horn."""
+        self.questions += 1
+        if self.questions == 2 and self.nudge:
+            self.pos = max(0.0, min(4095.0, self.pos + self.nudge))
+            self._w2(ADDR_POS, enc15(int(round(self.pos))))
+
+    def _advance(self):
+        now = time.time()
+        dt, self.t = now - self.t, now
+        if self.mem[ADDR_TORQUE_EN] == 1:   # move toward the goal at the commanded speed, in real time
+            unit = (self.mem[ADDR_PHASE] >> 2) & 1
+            per = self.real_unit if self.real_unit is not None else STEPS_PER_S_PER_COUNT[unit]
+            sps = self._r2(ADDR_SPEED) * per
+            goal = max(0, min(4095, signed15(self._r2(ADDR_GOAL))))
+            d = goal - self.pos
+            stepmax = sps * dt
+            moving = abs(d) > 0.5
+            self.pos += max(-stepmax, min(stepmax, d))
+            self._w2(ADDR_POS, enc15(int(round(self.pos))))
+            cur = 60 if moving else 15
+            self._w2(ADDR_CURRENT, (cur | 0x8000) if (moving and d < 0 and self.signed_current) else cur)
+            self._w2(ADDR_LOAD, 120 if moving else 30)
+        else:
+            self._w2(ADDR_CURRENT, 0); self._w2(ADDR_LOAD, 0)
+
     def write(self, data):
         sid, n, instr = data[2], data[3], data[4]
         params = data[5:5 + n - 2]
         assert data[-1] == checksum(list(data[2:-1])), "bad checksum"
+        echo = bytes(data) if self.echo else b""
         if sid != self.sid:
+            self.out = echo
             return
-        now, dt, self.t = time.time(), time.time() - self.t, time.time()
+        self._advance()
         if instr == 3:
             a = params[0]
             assert a >= 40 and a != 55, "pretend servo: write to EEPROM or lock"
             self.mem[a:a + len(params) - 1] = bytes(params[1:])
-            if a == ADDR_GOAL and self.goal_enables:
+            if a == self.enable_on:
                 self.mem[ADDR_TORQUE_EN] = 1
-        if self.mem[ADDR_TORQUE_EN] == 1:   # move toward goal at the commanded speed
-            unit = (self.mem[ADDR_PHASE] >> 2) & 1
-            sps = self._r2(ADDR_SPEED) * STEPS_PER_S_PER_COUNT[unit]
-            pos, goal = signed15(self._r2(ADDR_POS)), signed15(self._r2(ADDR_GOAL))
-            goal = max(0, min(4095, goal))
-            lim = max(1, int(sps * max(dt, 0.02)))
-            step = max(-lim, min(lim, goal - pos))
-            self._w2(ADDR_POS, enc15(pos + step))
-            cur = 60 if step else 15
-            self._w2(ADDR_CURRENT, (cur | 0x8000) if (step < 0 and self.signed_current) else cur)
-            self._w2(ADDR_LOAD, 120 if step else 30)
-        else:
-            self._w2(ADDR_CURRENT, 0); self._w2(ADDR_LOAD, 0)
         reply = []
         if instr == 2:
             a, ln = params[0], params[1]
             reply = list(self.mem[a:a + ln])
         body = [self.sid, len(reply) + 2, 0] + reply
-        self.out = bytes([0xFF, 0xFF] + body + [checksum(body)])
+        self.out = echo + bytes([0xFF, 0xFF] + body + [checksum(body)])
 
     def read(self, n):
         d, self.out = self.out[:n], self.out[n:]
@@ -206,13 +242,20 @@ class Bus:
 
     def txrx(self, instr, params):
         self.port.reset_input_buffer()
-        self.port.write(packet(self.sid, instr, params))
+        sent = packet(self.sid, instr, params)
+        self.port.write(sent)
         head = self.port.read(4)
         if len(head) < 4 or head[0] != 0xFF or head[1] != 0xFF or head[2] != self.sid:
             raise Stop("no or bad reply to instruction %d: %r" % (instr, head))
         rest = self.port.read(head[3])
         if len(rest) < head[3]:
             raise Stop("short reply")
+        # A servo reply always has status where the packet has its instruction,
+        # and instruction is 1, 2 or 3, never 0. So a reply with no fault can
+        # never equal the packet sent; one that does is the adapter echoing.
+        if bytes(head) + bytes(rest) == sent:
+            raise Echo("the reply is the packet just sent: the adapter echoes. "
+                       "Nothing was read from the servo")
         if rest[-1] != checksum(list(head[2:]) + list(rest[:-1])):
             raise Stop("reply checksum wrong")
         if rest[0] != 0:
@@ -266,6 +309,8 @@ def state(bus):
 def confirm(q, dry):
     if dry:
         log("DRY RUN, answering yes: " + q)
+        if FAKE is not None:
+            FAKE.question()
         return
     if input(q + " Type yes: ").strip().lower() != "yes":
         raise Stop("not confirmed at the keyboard")
@@ -289,20 +334,30 @@ def goto(bus, start, goal, limit_s, dry):
         time.sleep(0.02 if dry else 0.1)
 
 
-def main(argv=None, fake=None):
-    global LOG
+def main(argv=None):
+    global LOG, FAKE
     ap = argparse.ArgumentParser()
     ap.add_argument("--real", action="store_true", help="use the adapter, not the pretend servo")
     ap.add_argument("--port", default=None)
     ap.add_argument("--id", type=int, default=1)
+    # dry run only: how the pretend servo misbehaves
+    ap.add_argument("--fake-phase", type=int, default=0)
+    ap.add_argument("--fake-start", type=int, default=2048)
+    ap.add_argument("--fake-enable-on", type=int, default=ADDR_GOAL, help="address whose write switches torque on; -1 none")
+    ap.add_argument("--fake-echo", action="store_true")
+    ap.add_argument("--fake-nudge", type=int, default=0)
+    ap.add_argument("--fake-real-unit", type=float, default=None)
     a = ap.parse_args(argv)
     dry = not a.real
     assert 0 < TORQUE_LIMIT <= MAX_TORQUE_LIMIT and ACC > 0
     assert MOVE_DEG <= MAX_MOVE_DEG
     LOG = open("sts3215_test_%s.log" % time.strftime("%Y%m%d_%H%M%S"), "a")
-    log("STS3215 bench test v2, %s, servo id %d" % ("DRY RUN" if dry else "REAL", a.id))
+    log("STS3215 bench test v3, %s, servo id %d" % ("DRY RUN" if dry else "REAL", a.id))
     if dry:
-        port = fake or FakeServo(a.id)
+        FAKE = FakeServo(a.id, phase=a.fake_phase, start=a.fake_start,
+                         enable_on=None if a.fake_enable_on < 0 else a.fake_enable_on,
+                         echo=a.fake_echo, nudge=a.fake_nudge, real_unit=a.fake_real_unit)
+        port = FAKE
     else:
         if not a.port:
             log("STOPPED: a real run needs --port"); LOG.close(); return 1
@@ -310,6 +365,7 @@ def main(argv=None, fake=None):
         port = serial.Serial(a.port, 1000000, timeout=REPLY_TIMEOUT_S)
     bus = Bus(port, a.id)
     code = 0
+    echo_seen = False
     try:
         bus.ping()
         bus.write1(ADDR_TORQUE_EN, 0)   # torque off before anything else
@@ -331,10 +387,21 @@ def main(argv=None, fake=None):
         log("read back: torque limit %d, speed %d, acc %d" % rb)
         if rb != (TORQUE_LIMIT, count, ACC):
             raise Stop("torque limit, speed or acceleration did not read back")
-        confirm("Switch torque on and turn %.0f deg and back? Note: this servo has no "
-                "communication timeout. If this program is killed or the adapter is "
-                "unplugged while torque is on, the servo keeps holding at %.0f %% until "
-                "the 12 V supply is cut." % (MOVE_DEG, TORQUE_LIMIT / 10.0), dry)
+        en = bus.read1(ADDR_TORQUE_EN)
+        log("after the three settings, torque enable (40) reads %d" % en)
+        if en != 0:
+            raise Stop("a write to 48, 46 or 41 switched torque on by itself; "
+                       "this program does not go on with torque on before the second question")
+        confirm("Switch torque on and turn %.0f deg and back? Do not touch the horn now. "
+                "Note: this servo has no communication timeout. If this program is killed "
+                "or the adapter is unplugged while torque is on, the servo keeps holding at "
+                "%.0f %% until the 12 V supply is cut." % (MOVE_DEG, TORQUE_LIMIT / 10.0), dry)
+        now = state(bus)
+        if abs(now - start) > RECHECK_STEPS:
+            raise Stop("horn moved %d steps (%.1f deg) since it was first read; a goal of the "
+                       "old start would drive it back. Run again with the horn still"
+                       % (now - start, (now - start) * STEP_DEG))
+        start = now   # the move and the limits are measured from here
         bus.write2(ADDR_GOAL, enc15(start))  # goal = where it is, so torque on does not jump
         log("goal = start written; torque enable (40) now reads %d" % bus.read1(ADDR_TORQUE_EN))
         bus.write1(ADDR_TORQUE_EN, 1)
@@ -346,14 +413,24 @@ def main(argv=None, fake=None):
         goto(bus, start, start, limit_s, dry)
         log("DONE: moved %.1f deg and back" % MOVE_DEG)
     except (Stop, KeyboardInterrupt, Exception) as e:
+        echo_seen = isinstance(e, Echo)
         log("STOPPED: %s" % (e.__class__.__name__ if isinstance(e, KeyboardInterrupt) else e))
         code = 1
     finally:
         try:
             bus.write1(ADDR_TORQUE_EN, 0)
             log("torque OFF")
+        except Echo:
+            # An echo means the servo's own replies were never read; torque was never
+            # switched on by this program, but the off command cannot be confirmed.
+            log("torque off sent but not confirmed: the ADAPTER ECHOES. Cut the 12 V "
+                "supply to be sure, then fix the adapter (echo off or another board)")
         except Exception as e:
-            log("could not switch torque off (%s): CUT THE 12 V SUPPLY" % e)
+            if echo_seen:
+                log("torque off not confirmed (%s): the ADAPTER ECHOES. Cut the 12 V supply "
+                    "to be sure" % e)
+            else:
+                log("could not switch torque off (%s): CUT THE 12 V SUPPLY" % e)
         port.close()
         LOG.close()
     return code
