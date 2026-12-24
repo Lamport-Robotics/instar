@@ -6,6 +6,7 @@
     python -m instar.walk written/sim/instar.xml --play out/walk/policy.json    # walk a saved policy, learn nothing
     python -m instar.walk written/sim/instar.xml --play out/walk/policy.json --cap 0.4   # the same walk, knees and ankles held to 40%
     python -m instar.walk written/sim/instar.xml --out out/arms --cap 0.4 --also waist,shoulder,elbow   # it drives those too
+    python -m instar.walk written/sim/instar.xml --out out/arms --also waist,shoulder,elbow --touching hand+thigh,fore+thigh   # and those parts may meet while it learns
 
 MJX runs thousands of copies of the body at once and PPO (Brax) learns from all of them. The policy sees
 what the body will be able to sense: how it is turning, which way is down, how far it has turned from
@@ -19,10 +20,12 @@ With --cap 0.6 the knee and ankle motors are held to that share of their peak, w
 its walk is measured: a walk that still works then leaves the rest of the motor spare.
 
 While it learns only the soles touch the floor and the legs pass through each other; a penalty keeps the
-feet apart instead. What comes out is then walked on the file as it was written, legs colliding, on plain
-MuJoCo. That walk is the one report.json measures. For each motor it gives the most torque and speed it
+feet apart instead. --touching names more parts that may meet while it learns, as pairs: hand+thigh is each
+hand with the thigh on its own side, and whole names such as hand_l+shank_r pair across. Every pair costs
+learning speed, so name the ones the driven joints can bring together. What comes out is then walked on
+the file as it was written, with everything the file lets collide, on plain MuJoCo. That walk is the one report.json measures. For each motor it gives the most torque and speed it
 reached, the share of the time it gave more than 40% of its peak, and the longest single stretch it spent
-there. A new target arrives fifty times a second and the hold answers the step in it at once, so the most
+there, and which parts of the body touched each other and for how long. A new target arrives fifty times a second and the hold answers the step in it at once, so the most
 torque is also given with the first physics tick after each new target left out, and beside it how far
 each joint went from the pose it stands in. A walk learned with more than that is then walked again with the knees and ankles held to 40%,
 without learning it again, to see what is left of it.
@@ -121,8 +124,9 @@ def standing(mujoco, m, mo):
     return pose, d.qpos.copy()
 
 
-def for_learning(mujoco, path):
-    """The file as MJX wants it: only soles and floor collide, no sensors, a short solver."""
+def for_learning(mujoco, path, touching=()):
+    """The file as MJX wants it: only soles and floor collide, no sensors, a short solver.
+    touching adds pairs of parts that may meet as well: hand+thigh is left with left and right with right."""
     spec = mujoco.MjSpec.from_file(str(path))
     spec.option.timestep = DT
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
@@ -132,6 +136,14 @@ def for_learning(mujoco, path):
     for g in spec.geoms:
         floor = g.type == mujoco.mjtGeom.mjGEOM_PLANE
         g.contype, g.conaffinity = (0, 1) if floor else (1, 0) if (g.name or "").startswith("foot") else (0, 0)
+    named = {g.name for g in spec.geoms}
+    for pair in touching:
+        a, _, b = pair.partition("+")
+        both = [(a, b)] if {a, b} <= named else [(a + side, b + side) for side in ("_l", "_r") if {a + side, b + side} <= named]
+        if not both:
+            raise SystemExit(f"--touching {pair}: no such parts in this file")
+        for one, other in both:
+            spec.add_pair(geomname1=one, geomname2=other)
     return spec.compile()
 
 
@@ -306,7 +318,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
     step, last = FRAMES * DT, np.zeros(len(legs))
     used, spun, later, bent = np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu)
     past, run, longest, ticks = np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), 0
-    was_on, landings, heights, tilt, fell_at = np.array([True, True]), [[], []], [], 0.0, None
+    was_on, landings, heights, tilt, fell_at, touched = np.array([True, True]), [[], []], [], 0.0, None, {}
     renderer, frames = None, []
     if gif:
         try:
@@ -335,6 +347,8 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
             d.ctrl[:] = torque(np, mo, target, d.qpos[mo["q"]], d.qvel[mo["v"]], kp)
             mujoco.mj_step(m, d)
             used, spun = np.maximum(used, np.abs(d.ctrl)), np.maximum(spun, np.abs(d.qvel[mo["v"]]))
+            for pair in {(c.geom1, c.geom2) for c in d.contact[: d.ncon] if m.geom_bodyid[c.geom1] and m.geom_bodyid[c.geom2]}:  # part on part, not on the floor
+                touched[pair] = touched.get(pair, 0) + 1
             if tick:
                 later = np.maximum(later, np.abs(d.ctrl))  # the first tick answers the step in the target; this is the rest
             over = np.abs(d.ctrl) > margin * mo["peak"]
@@ -379,6 +393,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
         "driven": sorted({n.rsplit("_", 1)[0] if n.endswith(("_l", "_r")) else n for n in (mo["names"][i] for i in legs)}),
         "knees_and_ankles_held_to": round(float(min(held)), 3) if held else 1.0, "margin": margin,
         "share_of_time_past_margin": {k: v["past"] for k, v in kinds.items()}, "longest_s_past_margin": {k: v["long"] for k, v in kinds.items()},
+        "touched_s": {"+".join(sorted(m.geom(g).name for g in pair)): round(n * DT, 3) for pair, n in sorted(touched.items(), key=lambda kv: -kv[1])},
     }
     if frames and gif:
         from PIL import Image
@@ -397,13 +412,16 @@ def learn(a, mujoco):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     written = mujoco.MjModel.from_xml_path(a.model)
-    m = for_learning(mujoco, a.model)
+    touching = [p for p in a.touching.split(",") if p]
+    m = for_learning(mujoco, a.model, touching)
     mo = driving(capped(motors(m), a.cap), a.also.split(","))
     pose, qpos0 = standing(mujoco, m, mo)
     limits = sorted({(float(p), float(w)) for p, w in zip(mo["peak"], mo["w0"])}, reverse=True)
     print(f"{m.nu} motors, {len(mo['driven'])} of them driven, {m.body_mass.sum():.3f} kg, pelvis at {qpos0[2]:.3f} m, on {jax.devices()[0]}")
     if len(mo["driven"]) > len(mo["legs"]):
         print("beside the legs it drives: " + ", ".join(mo["names"][i] for i in mo["driven"] if i not in set(mo["legs"].tolist())), flush=True)
+    if m.npair:
+        print("while it learns these may meet: " + ", ".join(f"{m.geom(int(m.pair_geom1[i])).name}+{m.geom(int(m.pair_geom2[i])).name}" for i in range(m.npair)), flush=True)
     print("speed limits: " + ", ".join(f"{p:g} N m to {w:.1f} rad/s" if np.isfinite(w) else f"{p:g} N m none" for p, w in limits), flush=True)
     if a.cap < 1:
         print(f"knees and ankles held to {a.cap:.0%} of their peak: " + ", ".join(f"{n} {l:g} N m" for n, l, p in zip(mo["names"], mo["limit"], mo["peak"]) if l < p and n.endswith("_l")), flush=True)
@@ -447,7 +465,7 @@ def learn(a, mujoco):
     rep = {"walks": [play(mujoco, written, doc, ask=v, gif=out / "walk.gif" if v == a.ask else None) for v in asked]}
     if a.cap > MARGIN:
         rep["held_to_margin"] = [play(mujoco, written, doc, ask=v, cap=MARGIN) for v in asked]
-    rep.update(learned_steps=int(kept["steps"]), copies=a.envs, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
+    rep.update(learned_steps=int(kept["steps"]), copies=a.envs, met_while_learning=["soles+floor"] + touching, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
     (out / "report.json").write_text(json.dumps(rep, indent=1))
     for walk in rep["walks"] + rep.get("held_to_margin", []):
         print(json.dumps(walk))
@@ -463,6 +481,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--cap", type=float, default=1.0, help="the share of its peak torque a knee or ankle motor may give, 0.6 for 60%%; with --play it holds a saved walk back")
     ap.add_argument("--also", default="", help="more motors for it to drive beside the legs, by the start of their names: waist,shoulder,elbow")
+    ap.add_argument("--touching", default="", help="parts that may meet while it learns, beside soles and floor: hand+thigh,fore+thigh")
     ap.add_argument("--margin", type=float, default=MARGIN, help="with --play: the share of its peak past which a motor's time is counted")
     ap.add_argument("--ask", type=float, default=0.3, help="m/s the finished walk is asked for")
     ap.add_argument("--smoke", action="store_true", help="a few seconds of learning, to see that everything runs")
