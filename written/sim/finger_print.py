@@ -1,4 +1,4 @@
-"""Index finger for printing, as OpenSCAD text. Version 6.
+"""Index finger for printing, as OpenSCAD text. Version 7.
 
 Writes finger_index_right.scad and finger_index_left.scad: three segments
 (27, 18, 15 mm), 13 mm wide, 11 mm thick. Each segment has a base part
@@ -7,35 +7,35 @@ Palm side is z=0. Spring: Gutekunst T-16067 (0.4 wire, 4.0 inside,
 20 mm legs, 270 deg leg position, 10.75 coils, 8.33 N mm at 305.02 deg).
 https://www.federnshop.com/en/products/torsion_springs/t-16067l.html
 
-What changed from v5, and why (review of v5 by Lamport, 24 Dec):
-1. Leg cut lengths. The spring comes with 20 mm legs. This file now works
-   out where each leg leaves the plastic and prints the length to cut it
-   to, measured from where the leg leaves the coil. Near leg: its slot ends
-   11.8 mm behind the pin. Far leg: it leaves its segment through the palm
-   face at the palm knuckle and through the back at the middle and tip.
-   Each leg is cut LEG_SKIN short of where it would come out, so no wire
-   end stands out of the finger. Each cut leg must still lie LEG_MIN_BEAR
-   in plastic, which is checked.
-2. Wound body length. The reviewer's rule: a close-wound body is
-   (coils + 1) x wire, with coils = 10.75 + wound angle / 360. It gives the
-   page's 4.7 mm free. It is a rule, not a page figure. Checked now at each
-   knuckle's closed angle against the 5.2 mm pocket.
-3. Preload angles taken from finger_params v5 (155 / 40 / 10 deg), which
-   uses this spring's own rate. v5 here still carried torques from v4.
-4. Bearing. The far part turns on the pin only in the tongue, 3.4 mm of
-   bore, because the rest of its width is the coil's pocket. I keep it: the
-   pin is steel, the loads at a finger knuckle are a few newtons, and 3.4
-   is longer than the 3.0 pin is wide. A check now holds it at >= PIN_D.
-   If the printed pin coupon shows play, the tongue widens first.
-5. L or R. On the solid either helix lies free in either finger; what
-   changes is which end of the pocket each leg sits at. One spring type
-   could serve both hands. Which of Gutekunst's L or R is which helix is
-   still to be read off one real spring.
+What changed from v6, and why (review of v6 by Lamport, 24 Dec):
+1. Assembly order. A knuckle cannot be pinned first and wound after: the
+   far slot lines up with the free spring only with the far part bent back
+   by the whole preload, past the 3.4 deg stop. So the spring is wound
+   before the pin goes in. The file now prints, for each knuckle, the order
+   that met no plastic on Lamport's solid, with the slide length worked out
+   here (near leg cut less the slot mouth's distance behind the pin) and
+   the force a hand must hold on the near leg's end while it slides.
+   The same order goes into the top of each .scad as comments.
+2. Far leg corner at the middle and tip knuckles. When the spring opens the
+   finger, the far leg leans on the square back corner of the base part,
+   which the slot joins to the tongue over 16 mm2 (middle) and 11 mm2 (tip)
+   by Lamport's solid. I did not thicken it. The file now works out the
+   push on that corner with the finger closed (largest wind) and the mean
+   stress over those areas, and checks it stays under CORNER_MAX_MPA, my
+   own ceiling set far below any printed nylon. The areas are Lamport's
+   measurements, not computed here; if the corner is changed they must be
+   measured again. If a printed knuckle shows the corner cracking, it
+   thickens first.
+
+Kept from v6: leg cuts, wound-length rule (coils + 1) x wire, preloads
+155 / 40 / 10 deg from finger_params v5, bearing only in the 3.4 mm tongue,
+either helix in either finger (which letter is which still to be read off
+a real spring).
 
 OPEN, not guessed away:
 - Hole sizes for the dowel: from the pin test piece, once printed.
 - The palm knuckle's near leg is in the palm, which palm_print.py draws;
-  its cut length is set there, not here.
+  its slot there is assumed no shorter than the finger's.
 All sizes in mm. Nothing has been printed.
 Run: python3 finger_print.py   (Python 3.8+, no packages)
 """
@@ -98,6 +98,11 @@ NEAR_SLOT_START = R + CLR               # 5.8 behind the next pin
 NEAR_SLOT_END = R + CLR + 6.0           # 11.8 behind it, where the slot is closed
 RELIEF = 2.6                            # spring plane cleared x<RELIEF, z<RELIEF about the
                                         # pin so the near leg can swing 90 deg either side
+# far leg corner at middle and tip: joint area to the tongue, mm2, measured by
+# Lamport on the v6 solid (review of 24 Dec). None at the palm knuckle, where
+# the leg leans on the main body. Re-measure if the corner changes.
+CORNER_AREA = [None, 16.0, 11.0]
+CORNER_MAX_MPA = 1.0                    # my ceiling for mean stress there; far under printed nylon
 F = "$fn=40"
 
 
@@ -182,12 +187,37 @@ def segment(i):
     return "\n".join(o)
 
 
+def assembly_order():
+    """Steps to put each knuckle together, as lines of text. The order is the one
+    that met no plastic on Lamport's v6 solid; the numbers are worked out here."""
+    cuts = leg_cuts()
+    names = ("palm", "middle", "tip")
+    lines = ["Assembly, each knuckle, palm knuckle first. Spring legs cut first (lengths below).",
+             "The spring is wound BEFORE the pin: pinned first, the far slot only lines up",
+             "with the far part bent back past its stop, which it cannot do."]
+    for i, n in enumerate(names):
+        near, far = cuts[i]
+        slide = near - NEAR_SLOT_START
+        held = PRELOAD_NMM[i] / near
+        where = "the palm's near slot" if i == 0 else f"segment {i - 1}'s near slot"
+        lines += [f"{n} knuckle (near leg {near:.1f} mm, far leg {far:.1f} mm, preload {PRELOAD_DEG[i]:.0f} deg):",
+                  f"  1. coil into segment {i}'s pocket from cheek B's side; far leg drops into its slot",
+                  f"  2. wind the near leg {PRELOAD_DEG[i]:.0f} deg, the way that tightens the coil, and hold it pointing straight",
+                  f"     back along the finger, back-of-hand side ({PRELOAD_NMM[i]:.2f} N mm, about {held:.2f} N at its end)",
+                  f"  3. slide segment {i} into the fork lengthwise, {slide:.1f} mm, near leg entering {where}",
+                  f"     at its mouth; let go of the leg once its end is inside",
+                  f"  4. pin holes in line: press the 3 mm pin in from cheek A's side"]
+    lines.append("Then check: each knuckle springs back to straight and stops 3 to 4 deg past it.")
+    return lines
+
+
 def scad(hand):
     cuts = leg_cuts()
-    parts = [f"// Instar index finger v6, {hand} hand, printed PAHT-CF. Palm side is z=0.",
+    parts = [f"// Instar index finger v7, {hand} hand, printed PAHT-CF. Palm side is z=0.",
              f"// {sum(SEGMENTS)} mm, width {WIDTH}, thick {THICK}. 3 mm steel pins, springs T-16067.",
              "// Leg cuts from the coil, near / far: " +
              "; ".join(f"{n} {c[0]} / {c[1]} mm" for n, c in zip(("palm", "middle", "tip"), cuts))]
+    parts += ["// " + s for s in assembly_order()]
     body = "\n".join(segment(i) for i in range(len(SEGMENTS)))
     if hand == "left":
         # mirror across the finger's mid-plane: cheek A goes to y = WIDTH side
@@ -309,6 +339,15 @@ def leg_cuts():
     return out
 
 
+def corner_push(i, far, far_bear):
+    """Push of the far leg on its wall with the finger closed, N. Lever taken as the
+    middle of the length held in plastic, measured from the coil: a short lever gives
+    a big push, so this leans to the high side."""
+    torque = (PRELOAD_DEG[i] + 90.0) * RATE
+    lever = max(far - far_bear / 2, LEG_OFF)
+    return torque / lever
+
+
 def tip_wall():
     xc = SEGMENTS[-1] - R
     xp = SEGMENTS[-1] - KNOT_FROM_TIP + KNOT_D / 2
@@ -370,9 +409,21 @@ def checks():
         far_bear, exit_t = far_leg_span(i, upto=far)
         assert far <= exit_t - LEG_SKIN + eps, f"knuckle {i}: far leg {far} stands out (exit {exit_t:.2f})"
         assert far_bear >= LEG_MIN_BEAR, f"knuckle {i}: cut far leg held in only {far_bear:.2f} mm"
+        # assembly: the slide must bring the near leg's end in through the slot mouth
+        slide = near - NEAR_SLOT_START
+        assert slide > 0, f"knuckle {i}: near leg too short to reach its slot ({slide:.2f})"
+        assert slide <= NEAR_SLOT_LEN, f"knuckle {i}: slide {slide:.2f} longer than the slot"
+        held = PRELOAD_NMM[i] / near
+        assert held <= 1.0, f"knuckle {i}: {held:.2f} N to hold the near leg by hand"
+        push = corner_push(i, far, far_bear)
+        stress = None
+        if CORNER_AREA[i] is not None:
+            stress = push / CORNER_AREA[i]
+            assert stress <= CORNER_MAX_MPA, f"knuckle {i}: corner at {stress:.2f} MPa"
         out["legs"].append(dict(deg=far_leg_deg(i), t=PRELOAD_NMM[i], p=PRELOAD_DEG[i], closed=closed,
                                 body=body, play=play, near=near, near_bear=near_bear,
-                                far=far, far_bear=far_bear, exit=exit_t))
+                                far=far, far_bear=far_bear, exit=exit_t, slide=slide, held=held,
+                                push=push, stress=stress))
     return out
 
 
@@ -396,5 +447,13 @@ if __name__ == "__main__":
               f"({100 * L['closed'] / SPRING_ALPHA:.0f} %), body {L['body']:.2f} mm, play {L['play']:.2f}")
         print(f"   far leg at {L['deg']:+.0f} deg leaves plastic {L['exit']:.2f} mm from coil -> cut {L['far']:.1f} mm, "
               f"{L['far_bear']:.2f} in plastic; near leg cut {L['near']:.1f} mm, {L['near_bear']:.2f} in slot")
+        corner = (f", {L['stress']:.3f} MPa on the corner" if L["stress"] is not None
+                  else " (leans on the main body)")
+        print(f"   slide {L['slide']:.1f} mm, hold {L['held']:.2f} N on the near leg; "
+              f"far leg push closed {L['push']:.2f} N{corner}")
+    print()
+    for s in assembly_order():
+        print(s)
+    print()
     print("either helix fits either finger; which Gutekunst letter is which helix: read off a real spring")
     print("wrote finger_index_right.scad and finger_index_left.scad")
