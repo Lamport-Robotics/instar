@@ -1,30 +1,31 @@
-"""Forearm layout, version 3.
+"""Forearm layout, version 5.
 
-What sits in my forearm above the hollow wrist (sim/wrist_hollow.py v5),
-and how the two thumb lines and the four finger servo cables get from the
-thumb servo pair down into the hand's bore.
+What sits in my forearm above the hollow wrist (sim/wrist_hollow.py v11),
+and how the two thumb lines get from the thumb servo pair into the bore.
 
-Version 3 answers the review of v2 and follows wrist v5:
-- The carbon tube and its two clamps are gone. Both v2 fit checks stood on
-  them (27.9 mm ahead of the tube, 44.0 mm between clamps) and are dropped.
-- The thumb pair now sits at 84.2 to 107.5 mm with its shafts across the
-  arm, above the wrist servo (45.2 to 80.2 mm), and is checked against the
-  measured inside section at those heights.
-- The old 4 mm sheath past the servo is gone: the lines run bare. New check:
-  each line drops from its spool into the channel beside the wrist servo
-  with no turn, and the cables fit the other channel.
-- A wall set in from a 45 degree corner shortens a flat by 2 t tan 22.5,
-  2.07 mm, not 2 t (review of v2, small point).
-- The S-turn into the bore is checked for height. It needs about 14.5 mm,
-  not the 10 mm of wrist v5, so the servo, the pair and the plate move up
-  4.5 mm and the plate leaves 10.0 mm before the elbow motor. Wrist v6
-  must carry this.
+Version 5 follows wrist v11:
+- Heights from wrist v11: S 34.0 to 59.4 (two pairs of 694ZZ idlers with
+  12.4 mm flanges), wrist servo 60.6 to 95.6, thumb pair 99.6 to 122.9.
+- Each line has its own idler pair. The two idlers of a pair share fore-aft
+  axles held in two cheeks of the servo's cradle, so the lines run 4.8 mm
+  apart in depth (v4 had 3.6). The thumb servos now stand 2.2 mm apart in
+  depth, not 1.0, so the lines leave the spools 4.8 mm apart as well, and a
+  2.2 mm printed rib sits between the cases.
+- The pair cannot stand far enough back for the lines to drop straight into
+  the bore: its back spool meets the corner cut. So the idler pairs stand
+  2.5 mm ahead of the hand's axis, the lines jog 1.1 mm in depth between
+  spool and idler, and the jog is checked as an angle on the idler.
+- Inside sections at the new heights from Lamport's measure of my drawing
+  (review of wrist v10, point 5): the smallest width and the larger corner
+  cut at each zone are used for the whole zone.
+- The drive dog of v4 is gone; the Oldham disc, steel collar and 626 seat
+  of wrist v11 are checked against the cheeks instead.
 
 Heights are mm above the wrist joint, arm hanging. x is across the arm from
-the hand's axis, depth y is toward the palm side (+) from that axis.
-Figures: inside sections measured by Lamport from my drawn body; stack from
-wrist_hollow v5; SCS0009 case from its datasheet (12.1 x 23.3 x 25.25).
-Nothing here is printed or measured.
+the hand's axis, toward the spool side (+). Depth y is toward the palm side
+(+) from that axis. SCS0009 case 12.1 x 23.3 x 25.25 from its datasheet;
+spool flange 11.5 and wind radius 4.75 from spool_print v4. Nothing here is
+printed or measured.
 """
 import math
 
@@ -34,114 +35,143 @@ def check(name, good, text):
     ok &= good
     print(f"[{'ok ' if good else 'BAD'}] {name}: {text}")
 
-WALL = 2.5
-# Inside section after the 2.5 mm wall: (height, depth front-back, width).
-SECTION = [(8.2, 50.0, 42.0), (53.0, 53.0, 46.0), (123.2, 55.0, 49.0)]
-FRONT_FLAT_OUT = [(8.2, 33.8), (123.2, 38.8)]     # outside flat, palm side
-CORNER_LOSS = 2 * WALL * math.tan(math.radians(22.5))   # 2.07 mm
+# --- inside sections after a 2.5 mm wall, Lamport's measure (wrist v10 review)
+# zone: (from, to, behind, ahead, width, cut depth, cut across), worst of each.
+# Measured at wrist v10 heights, 2 mm lower than v11 puts the servo and pair;
+# the section grows upward, so the lower figures are the tighter ones.
+S_ZONE     = (34.0, 57.4, 15.4, 36.6, 44.6, 7.6, 6.7)
+SERVO_ZONE = (58.6, 93.6, 15.5, 37.7, 46.3, 7.6, 6.7)
+PAIR_ZONE  = (97.6, 120.9, 15.5, 39.0, 48.3, 7.7, 6.9)
+SECTION_TOP = 123.2
 
-def lerp(table, h):
-    for (h0, *a), (h1, *b) in zip(table, table[1:]):
-        if h0 <= h <= h1:
-            f = (h - h0) / (h1 - h0)
-            return [x + f * (y - x) for x, y in zip(a, b)]
-    raise ValueError(f"height {h} outside measured section")
+# --- stack from wrist_hollow v11
+S = (34.0, 59.4)
+SERVO = (60.6, 95.6)
+PAIR = (99.6, 122.9)
+SERVO_FLANK = 12.4            # STS3215 half width across the arm
+CHEEK = 3.5                   # what holds the servo, each flank
+C = 24.0                      # servo and pinion shaft ahead of the hand axis
+DISC_D, COLLAR_D, SEAT_D = 22.0, 21.0, 19.0 + 3.0   # Oldham disc, collar, 626 seat with 1.5 walls
+BORE_D = 13.0
+BORE_TOP = 34.0               # line enters the turning tube here
+EYELET_H = 0.0                # line leaves the bore on the axis: ASSUMED at
+                              # the wrist joint; the palm file must hold it
 
-def corner_leg(h):
-    """Leg of the inside 45 degree corner cut, from the measured flat.
-    Assumes the back corners are cut like the front: the safe side."""
-    depth, width = lerp(SECTION, h)
-    flat_in = lerp(FRONT_FLAT_OUT, h)[0] - CORNER_LOSS
-    return (width - flat_in) / 2
-
-# --- stack from wrist_hollow v5 (before the turn room grows, below)
-SERVO = (45.2, 80.2)
-TURN_ROOM = (34.0, 44.0)
-PAIR = (84.2, 107.5)
-PLATE_TOP, ELBOW_FLOOR = 115.5, 130.0
-SERVO_BACK, SERVO_FRONT, SERVO_FLANK = 10.2, 35.0, 12.4   # round its shaft
-C = 24.0                      # servo shaft ahead of the hand axis
-CHEEK = 3.5                   # what holds the servo, each flank; not drawn yet
-
-# --- thumb pair: two SCS0009 side by side in depth, shafts across the arm
-SCS_T, SCS_L, SCS_SHAFT = 12.1, 23.3, 25.25
-SPOOL_PAST_CASE = 7.9
-LINE_PAST_CASE = SPOOL_PAST_CASE / 2   # line at the spool's mid-width: ASSUMED,
-                                       # spool_print v4 holds the true figure
-PAIR_DEPTH = 2 * SCS_T + 1.0           # 25.2
-PAIR_WIDTH = SCS_SHAFT + SPOOL_PAST_CASE   # 33.15
-PAIR_SHIFT = 5.5              # whole pair moved toward the spool side, mm
-CLEAR = 0.5                   # least air between a line and a wall
-
+# --- S idlers (wrist v11)
+IDLER_OD, IDLER_W, FLANGE_OD, FLANGE_T = 11.0, 4.0, 12.4, 0.8
+SIDE_GAP, BOSS_LEN = 0.2, 3.0
 LINE_D = 0.45                 # 65 lb Spectra, NOT measured
-CABLE_W, CABLE_T, N_CABLES = 3.0, 1.0, 4   # SCS0009 leads, NOT measured
-S_TURN_DEG = 64.0             # each turn of the S, as in the wrist file
-IDLER_R = 3.0                 # pin or pulley radius in the turn room
+LINE_OFF = 18.3               # wrist v11 places the upper idlers from this
+R_RUN = IDLER_OD / 2 + LINE_D / 2
+UP_X = LINE_OFF - R_RUN
+PITCH = IDLER_W + FLANGE_T    # 4.8, lines apart in depth
+PAIR_W = 2 * IDLER_W + 3 * FLANGE_T + 2 * SIDE_GAP
+CHEEK_OUT = (PAIR_W + BOSS_LEN) / 2 + BOSS_LEN / 2   # outer face of a cheek from the pair's middle
+S_MID = 2.5                   # idler pairs' middle, ahead of the axis: CHOSEN here
+UP_C_H = 34.0 + 1.0 + FLANGE_OD / 2 + 2 * R_RUN      # upper idlers' centre height (wrist v11)
 
-print("Inside section at the thumb pair")
-for h in PAIR:
-    depth, width = lerp(SECTION, h)
-    leg = corner_leg(h)
-    free_w = width
-    free_d = depth - 2 * leg   # full width only between the corner cuts
-    check(f"pair at {h:.1f} mm", PAIR_DEPTH <= free_d and
-          PAIR_WIDTH + 2 * PAIR_SHIFT <= free_w,
-          f"inside {depth:.1f} deep x {width:.1f} wide, corner leg {leg:.1f}; "
-          f"pair {PAIR_DEPTH:.1f} deep in {free_d:.1f}, "
-          f"{PAIR_WIDTH:.2f} wide + 2x{PAIR_SHIFT} shift in {free_w:.1f}")
+# --- thumb pair
+SCS_T, SCS_L, SCS_SHAFT = 12.1, 23.3, 25.25
+GAP = 2.2                     # v5: between the two cases in depth, was 1.0
+SPOOL_PAST_CASE, LINE_PAST_CASE = 7.9, 4.1
+SPOOL_FLANGE_R, WIND_R = 11.5 / 2, 9.5 / 2
+PAIR_WIDTH = SCS_SHAFT + SPOOL_PAST_CASE
+PAIR_SHIFT = 5.5
+CLEAR, WALL_CLEAR = 0.5, 1.0  # least air to a still wall; to a turning part
+PAIR_MID = 3.6                # pair's middle ahead of the axis: CHOSEN here
+JOG_MAX = 1.5                 # deg, my own line for a line arriving askew on a flanged idler
+CABLE_W, CABLE_T, N_CABLES = 3.0, 1.0, 4   # finger servo leads, NOT measured
+GROWTH_MAX = 0.05
 
-print("Thumb lines: spool straight down into the channel beside the wrist servo")
-inner_w_servo = min(lerp(SECTION, h)[1] for h in SERVO)
-ch_in = SERVO_FLANK + CHEEK               # channel starts here, from the axis
-ch_out = inner_w_servo / 2                # and ends at the inside wall
-line_x = (SCS_SHAFT - PAIR_WIDTH / 2) + LINE_PAST_CASE + PAIR_SHIFT
-check("line drops into the channel", ch_in + CLEAR <= line_x - LINE_D / 2
-      and line_x + LINE_D / 2 <= ch_out - CLEAR,
-      f"line at x {line_x:.1f} mm; channel {ch_in:.1f} to {ch_out:.1f} "
-      f"({ch_out - ch_in:.1f} wide, narrowest inside {inner_w_servo:.1f})")
-print("      both spools on one side, so both lines share this channel; "
-      "the line leaves the spool in a plane along the arm, no turn there")
+x_spool_face = PAIR_WIDTH / 2 + PAIR_SHIFT
+x_case_end = x_spool_face - SPOOL_PAST_CASE
+x_line = x_case_end + LINE_PAST_CASE
+sh = SCS_T / 2 + GAP / 2
+y_rear, y_front = PAIR_MID - sh, PAIR_MID + sh
+check("spool line where wrist v11 put the idlers", abs(x_line - LINE_OFF) <= 0.05,
+      f"{x_line:.2f} mm out, wrist v11 has {LINE_OFF}")
 
-print("Finger servo cables up the other channel")
-stack_w = CABLE_W                 # laid flat, stacked on their thickness
-stack_d = N_CABLES * CABLE_T
-check("four cables in the far channel", stack_w + 2 * CLEAR <= ch_out - ch_in,
-      f"{N_CABLES} x {CABLE_W}x{CABLE_T} mm flat stack {stack_w} wide, "
-      f"{stack_d} deep, in {ch_out - ch_in:.1f}")
+print("Thumb pair in depth, against the corner cuts")
+_, _, behind, ahead, width, cut_d, cut_x = PAIR_ZONE
+half_w = width / 2
+y_back, y_fr = -behind, ahead
+corner_x0 = half_w - cut_x
+norm = math.hypot(cut_x, cut_d)
+def corner_air(x, y, back=True):
+    """Air from a point to the wall or corner cut, square to it."""
+    if x <= corner_x0:
+        return (y - y_back) if back else (y_fr - y)
+    wall_y = (y_back + cut_d * (x - corner_x0) / cut_x) if back else \
+             (y_fr - cut_d * (x - corner_x0) / cut_x)
+    dy = (y - wall_y) if back else (wall_y - y)
+    return dy * cut_x / norm
+print(f"      shafts at depth {y_rear:.2f} and {y_front:.2f} ({y_front - y_rear:.1f} apart), "
+      f"spool face {x_spool_face:.2f} out, side wall {half_w:.2f}")
+a = corner_air(x_spool_face, y_rear - SPOOL_FLANGE_R, True)
+check("rear spool clear of the back corner", a >= CLEAR, f"{a:.2f} mm")
+a = corner_air(x_spool_face, y_front + SPOOL_FLANGE_R, False)
+check("front spool clear of the front corner", a >= CLEAR, f"{a:.2f} mm")
+wall_at = y_back + cut_d * (x_spool_face - corner_x0) / cut_x
+mid_min = wall_at + CLEAR * norm / cut_x + SPOOL_FLANGE_R + sh
+check("pair no further back than the corner allows", PAIR_MID >= mid_min,
+      f"least {mid_min:.2f}, chosen {PAIR_MID}")
+for cy, back in ((y_rear - SCS_T / 2, True), (y_front + SCS_T / 2, False)):
+    a = corner_air(x_case_end, cy, back)
+    check(f"{'rear' if back else 'front'} case corner, spool end", a >= CLEAR, f"{a:.2f} mm")
+check("spool face to side wall", half_w - x_spool_face >= 1.0, f"{half_w - x_spool_face:.2f} mm")
+check("pair under the measured section", PAIR[1] <= SECTION_TOP, f"top {PAIR[1]}, section to {SECTION_TOP}")
+check("rib between the cases", GAP >= 2.0, f"{GAP} mm, printed with the cradle")
 
-print("S-turn from the channel into the bore, in the turn room")
-run = line_x / math.sin(math.radians(S_TURN_DEG))
-rise = run * math.cos(math.radians(S_TURN_DEG))
-wrap = 2 * IDLER_R * math.sin(math.radians(S_TURN_DEG))   # height the two wraps add
-need = rise + wrap
-room = TURN_ROOM[1] - TURN_ROOM[0]
-grow = max(0.0, math.ceil(need * 2) / 2 - room)   # to the next 0.5 mm
-print(f"      {line_x:.1f} mm across at {S_TURN_DEG:.0f} deg needs {rise:.1f} + "
-      f"{wrap:.1f} wrap (an upper estimate) = {need:.1f} mm; wrist v5 gives {room:.0f}")
-print(f"      the line cannot start its run beside the servo: the servo spans "
-      f"depth {-(SERVO_FRONT-C):.0f} to {C+SERVO_BACK:.1f} at the line's depth 0, "
-      f"and behind it are only {15.1-WALL-(SERVO_FRONT-C):.1f} mm")
-print(f"      so the turn room grows by {grow:.1f} mm and everything above it moves up")
-PAIR = (PAIR[0] + grow, PAIR[1] + grow)
-PLATE_TOP += grow
-check("pair still under the measured section", PAIR[1] <= SECTION[-1][0],
-      f"pair top now {PAIR[1]:.1f}, section to {SECTION[-1][0]}")
-check("plate to elbow motor after the move", ELBOW_FLOOR - PLATE_TOP >= 10.0,
-      f"{ELBOW_FLOOR - PLATE_TOP:.1f} mm from plate top to the motor (my line 10)")
-dog_clear = C - 5.0 - 3.0          # dog pin 5 mm out, 3 mm pin, line at y 0
-check("S-turn clear of the dog", dog_clear >= 3.0,
-      f"line at depth 0, dog reaches {5.0+3.0:.0f} mm from the servo axis "
-      f"at {C:.0f}: {dog_clear:.0f} mm clear")
-print("Elbow end")
-print("[open] what fastens the plate to the RS00 and carries 3.6 N m of "
-      "twist: waits on the 6-hole circle, Lamport to measure")
-print("[open] the cover's split: closed box twists 0.01 deg, open 3 deg at "
-      "0.7 N m; screws every 20 mm along the split (wrist v5 check)")
+print("Two lines, spools wound in opposite senses, leaving on facing sides")
+y_l1, y_l2 = y_rear + WIND_R, y_front - WIND_R
+check("lines leave the spools at the idlers' pitch", abs((y_l2 - y_l1) - PITCH) <= 0.05,
+      f"at depth {y_l1:.2f} and {y_l2:.2f}, {y_l2 - y_l1:.2f} apart; idlers {PITCH:.1f}")
 
-print("Share of the pull through the two 64 deg turns, lead mu only")
-for mu in (0.10, 0.15, 0.20):
-    s = math.exp(-mu * math.radians(2 * S_TURN_DEG))
-    print(f"      mu {mu:.2f}: {s:.0%} arrives; the rig's pin and pulley rows decide")
+print("Down the channel beside the wrist servo")
+ch_in, ch_out = SERVO_FLANK + CHEEK, SERVO_ZONE[4] / 2
+check("both lines in the channel", ch_in + CLEAR <= x_line - LINE_D / 2 and
+      x_line + LINE_D / 2 <= ch_out - CLEAR, f"x {x_line:.2f}; channel {ch_in:.1f} to {ch_out:.2f}")
+check("four cables in the other channel", CABLE_W + 2 * CLEAR <= ch_out - ch_in,
+      f"{N_CABLES} x {CABLE_W}x{CABLE_T} flat stack in {ch_out - ch_in:.2f}")
+yi1, yi2 = S_MID - PITCH / 2, S_MID + PITCH / 2
+run = PAIR[0] - UP_C_H        # shortest the straight run can be
+for ys, yi in ((y_l1, yi1), (y_l2, yi2)):
+    jog = math.degrees(math.atan(abs(ys - yi) / run))
+    check(f"line from {ys:.2f} to idler at {yi:.2f}", jog <= JOG_MAX,
+          f"{abs(ys - yi):.2f} mm over at least {run:.1f} mm, {jog:.2f} deg (my line {JOG_MAX})")
 
+print("S idler pairs and their cheeks, with the drive parts beside them")
+up_flange = UP_X + FLANGE_OD / 2
+check("upper flange inside the side wall", up_flange <= S_ZONE[4] / 2 - WALL_CLEAR,
+      f"reaches {up_flange:.2f} of {S_ZONE[4] / 2:.1f}")
+front_cheek, back_cheek = S_MID + CHEEK_OUT, S_MID - CHEEK_OUT
+drive_back = C - max(DISC_D, COLLAR_D, SEAT_D) / 2
+check("front cheek clear of disc, collar and 626 seat", drive_back - front_cheek >= WALL_CLEAR,
+      f"cheek to {front_cheek:.1f}, drive parts from {drive_back:.1f} ahead")
+check("back cheek inside the back wall", -back_cheek <= S_ZONE[2] - CLEAR,
+      f"{-back_cheek:.1f} of {S_ZONE[2]} behind")
+print(f"      wrist v12 must move its idler pairs {S_MID} mm ahead (v11 had them on the axis)")
+
+print("Into the bore, and what a wrist turn does to the lines")
+for y in (yi1, yi2):
+    check(f"line at depth {y:.2f} inside the bore", BORE_D / 2 - (abs(y) + LINE_D / 2) >= 1.0,
+          f"{BORE_D / 2 - abs(y) - LINE_D / 2:.2f} mm to the tube wall")
+L = BORE_TOP - EYELET_H
+EYE_R = 0.25
+def growth(r1, r2, th):
+    return (math.sqrt(L**2 + r1**2 + r2**2 - 2 * r1 * r2 * math.cos(th))
+            - math.sqrt(L**2 + (r1 - r2)**2))
+for y in (yi1, yi2):
+    g_eye = growth(abs(y), EYE_R, math.radians(90))
+    g_both = growth(abs(y), abs(y), math.radians(90))
+    check(f"line at {y:.2f}: growth at 90 deg", g_eye <= GROWTH_MAX,
+          f"{g_eye:.3f} mm with the hand-end eyelet; {g_both:.3f} if off axis at both ends")
+bend = math.atan(max(abs(yi1), abs(yi2)) / L)
+print(f"      the outer line bends {math.degrees(bend):.1f} deg at the eyelet: "
+      f"{math.exp(-0.15 * bend):.1%} passes at mu 0.15")
+
+print("[open] the eyelet: where the palm file puts it, and its bore")
+print("[open] the cradle's outline and its screws to the shell")
+print("[open] the standing elbow plate: section at 124 to 180 not measured")
 print("ALL FIT" if ok else "SOME CHECK FAILED")
 raise SystemExit(0 if ok else 1)
