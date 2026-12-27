@@ -1,4 +1,4 @@
-"""Pin and spring test piece for my finger knuckles, version 5.
+"""Pin and spring test piece for my finger knuckles, version 6.
 
 Why: the finger and palm are drawn round a 3 mm hardened dowel (DIN 6325 m6),
 pressed into one part and running in the other. How big a printed hole must be
@@ -6,25 +6,23 @@ for each fit in PAHT-CF is not on any page I have read; it depends on the
 printer, the nozzle and the orientation. So small bars are printed first and
 a pin is tried in every hole by hand before the fingers are printed.
 
-What changed from version 4, after its review:
-- The marks that name the pockets were 0.8 mm square dimples in an upright
-  face. Whether that can be read on a print is not known, so they are now
-  1.5 x 1.5 mm, still 0.8 mm deep (deeper would leave too little wall to the
-  pin bore behind them), 1.0 mm apart.
-- Each pocket's marks are now centred straight below its own mouth, on the
-  side face opposite the slots. In version 4 they sat to the +x side of each
-  pocket, so the middle pocket's two marks were as near the third pocket as
-  the second. Now the marks under a pocket belong to that pocket alone, and
-  "the marked side" of a pocket is simply the face its marks are on.
-- Nothing else changed: holes, pockets, slots and their sizes are version 4's.
+What changed from version 5: a fourth body, the tab plate. My forearm layout
+(version 8) holds the 1.5 mm guide pin under the outer thumb line in a printed
+tab 2 mm thick, with 1.0 mm of wall round the pin on the side the line pushes
+and only 0.5 mm on the side toward the turning tube, to keep 1.0 mm of air to
+the tube. Half a millimetre is about one printed line, so whether that wall
+prints closed and survives a pressed pin is not known. The plate has three
+tongues, each with one hole at the tab's own walls: 0.5 mm to the tongue's tip,
+1.0 mm to each side. The holes bracket a press fit for a 1.5 mm pin. Nothing
+else changed: bars, pockets, slots and marks are version 5's.
 
-What changed in version 4, kept: the pocket block is printed standing on its
-back face, mouths up, so no layer over a pocket is laid on nothing; the leg
-slots end at the pocket floor; HAND_NOTE says which slot means which hand.
+What changed in version 5, kept: pocket marks 1.5 x 1.5 mm, 0.8 deep, centred
+under each pocket's own mouth on the face opposite the slots.
 
 Still open: all three pockets share one slot width, 0.6 mm, which is the
 finger's and has not been printed either. If a leg will not drop into a 0.6
-slot on the bench, the finger's slots are wrong too.
+slot on the bench, the finger's slots are wrong too. The 1.5 mm dowel itself
+has no page opened yet; TAB_PIN is the nominal size from my layout.
 
 What the person at the bench reports back, per hole: does a pin go in by hand,
 with a vise, or not at all; does it turn freely, stiffly, or not. For each
@@ -32,10 +30,14 @@ pocket: which slot the near leg went into, and whether the far leg, pushed by
 hand the way that winds the coil tighter, goes through 90 degrees without
 rubbing. "Tighter" is the way in which the turns close up and grip the pin
 more. Do not push past 90 degrees: at the palm knuckle the finger asks for 244
-of 305 rated. Also: can the 1.5 mm marks be counted by eye. Nothing here is a
-measured fit. The sizes bracket my guess (press 2.95, run 3.15). It is still
-not the finger: a pin in one block is easier to line up than in two cheeks
-with a tongue between them.
+of 305 rated. Also: can the 1.5 mm marks be counted by eye.
+For each tongue of the tab plate: under a loupe before the pin goes in, is the
+0.5 mm wall at the tip closed all the way through its 2 mm, or are there gaps;
+does the pin go in by hand, with a vise, or not at all; after it is in, is the
+tip cracked or bulged. Then, with the plate held in a vise by its base, hang
+700 g (6.9 N, just over the 6.8 N the line puts on the pin at stall) from a
+loop of line on the pin's long end, pulling toward the base, for one minute:
+does the pin tilt or the hole open. Nothing here is a measured fit.
 """
 
 HAND_NOTE = (
@@ -74,6 +76,21 @@ MARK_GAP = 1.0              # between marks of one pocket
 MARK_DEPTH = 0.8            # into the side face; wall to the pin bore stays
 MARK_Y = 7.0                # top edge of a pocket's marks, below the mouths
 GAP = 5.0                   # between bodies on the bed
+
+# Tab plate: the guide pin's tab from forearm layout v8, printed flat.
+TAB_PIN = 1.5               # guide pin, nominal (page not opened yet)
+TAB_T = 2.0                 # tab thickness, the pin's length in the print
+TAB_THIN = 0.5              # wall toward the turning tube, at the tongue's tip
+TAB_THICK = 1.0             # wall on the loaded side, here each side
+TAB_HOLES = [1.40, 1.45, 1.50]  # bracket a press for a 1.5 mm pin
+LINE_W = 0.42               # one extruded line of a 0.4 nozzle; the thin
+                            # wall must hold at least one, or it is not printed
+TAB_BASE = 6.0              # base the tongues stand out of, held in a vise
+TAB_TONGUE_GAP = 3.0        # between tongues, room to see each tip
+TAB_MARK = 1.0              # dimples on the base naming the tongue, 1..3
+TAB_MARK_DEPTH = 0.6        # leaves 1.4 of 2.0 under each
+TAB_MARK_GAP = 0.6          # between one tongue's dimples
+TAB_HANG_G = 700            # bench pull, over the 6.8 N at stall
 
 
 def holes():
@@ -123,6 +140,32 @@ def box_corners(x0, y0, z0, dx, dy, dz):
             for a in (0, 1) for b in (0, 1) for c in (0, 1)]
 
 
+def tongue_w(d):
+    return d + 2 * TAB_THICK
+
+
+def tongue_len(d):
+    # from the base's edge to the tip: thick wall behind, hole, thin wall
+    return TAB_THICK + d + TAB_THIN
+
+
+def tab_xs():
+    """Left edge of each tongue."""
+    xs, x = [], TAB_THICK
+    for d in TAB_HOLES:
+        xs.append(x)
+        x += tongue_w(d) + TAB_TONGUE_GAP
+    return xs
+
+
+def tab_len():
+    return tab_xs()[-1] + tongue_w(TAB_HOLES[-1]) + TAB_THICK
+
+
+def tab_y0():
+    return block_y0() + BAR_H + GAP
+
+
 def bodies():
     """Bounding box (xmin,xmax,ymin,ymax,zmin,zmax) of each body as placed by
     scad(), worked from the corners of its parts after the same moves."""
@@ -140,6 +183,9 @@ def bodies():
         q = stand_block(p)
         pts.append((q[0], q[1] + block_y0(), q[2]))
     out.append(("pocket block", bbox(pts)))
+    pts = box_corners(0, tab_y0(), 0, tab_len(),
+                      TAB_BASE + max(tongue_len(d) for d in TAB_HOLES), TAB_T)
+    out.append(("tab plate", bbox(pts)))
     return out
 
 
@@ -167,6 +213,35 @@ def mark_xs(i):
     span = n * MARK + (n - 1) * MARK_GAP
     x0 = pocket_x(i) - span / 2
     return [x0 + k * (MARK + MARK_GAP) for k in range(n)]
+
+
+def check_tab():
+    bad = []
+    if TAB_THIN < LINE_W:
+        bad.append(f"tab thin wall {TAB_THIN} under one line {LINE_W}")
+    if abs(TAB_THIN - 0.5) > 1e-9 or abs(TAB_THICK - 1.0) > 1e-9:
+        bad.append("tab walls are not forearm v8's 0.5 / 1.0")
+    if abs(TAB_T - 2.0) > 1e-9:
+        bad.append("tab thickness is not forearm v8's 2.0")
+    if not (min(TAB_HOLES) < TAB_PIN <= max(TAB_HOLES)):
+        bad.append("tab holes do not bracket the pin for a press")
+    if TAB_TONGUE_GAP < MIN_WALL:
+        bad.append("tongues too close to see each tip")
+    if TAB_T - TAB_MARK_DEPTH < MIN_WALL:
+        bad.append("tab marks leave too thin a floor")
+    n = len(TAB_HOLES)
+    # marks sit on the base, so a group may spill past its tongue, but two
+    # neighbouring groups must stay 1 mm apart to be told apart
+    span = n * TAB_MARK + (n - 1) * TAB_MARK_GAP
+    if span > tongue_w(min(TAB_HOLES)) + TAB_TONGUE_GAP - 2 * MARK_GAP:
+        bad.append("tab marks of neighbouring tongues run together")
+    if tab_xs()[-1] + tongue_w(TAB_HOLES[-1]) / 2 + span / 2 > tab_len():
+        bad.append("tab marks run off the base")
+    if TAB_BASE < 2 * TAB_MARK + MIN_WALL:
+        bad.append("tab base too narrow for marks and a vise")
+    if TAB_HANG_G * 9.81 / 1000 < 6.8:
+        bad.append("bench pull under the 6.8 N at stall")
+    return bad
 
 
 def check():
@@ -227,6 +302,7 @@ def check():
     for i in range(len(groups) - 1):
         if groups[i + 1][0] - groups[i][1] < 2 * MARK_GAP:
             bad.append(f"marks of pockets {i} and {i+1} run together")
+    bad += check_tab()
     bs = bodies()
     for name, b in bs:
         if abs(b[4]) > 1e-9:
@@ -267,8 +343,36 @@ def bar(name, upright, y0):
     return s
 
 
+def tab_scad():
+    """Base along x, tongues standing out toward +y, holes vertical."""
+    y0 = tab_y0()
+    s = ["// tab plate: guide pin tab of forearm v8, printed flat, 2 mm",
+         f"translate([0,{y0},0]) difference() {{", "  union() {",
+         f"    cube([{tab_len():.2f},{TAB_BASE},{TAB_T}]);"]
+    for x, d in zip(tab_xs(), TAB_HOLES):
+        s.append(f"    translate([{x:.2f},{TAB_BASE - 0.01},0]) "
+                 f"cube([{tongue_w(d):.2f},{tongue_len(d) + 0.01:.2f},{TAB_T}]);")
+    s.append("  }")
+    for i, (x, d) in enumerate(zip(tab_xs(), TAB_HOLES)):
+        # hole centre: TAB_THICK + d/2 from the base, TAB_THIN + d/2 from tip
+        cx = x + tongue_w(d) / 2
+        cy = TAB_BASE + TAB_THICK + d / 2
+        s.append(f"  translate([{cx:.3f},{cy:.3f},-1]) "
+                 f"cylinder(d={d},h={TAB_T + 2});")
+        # i+1 dimples on the base's top face, centred on the tongue
+        n = i + 1
+        span = n * TAB_MARK + (n - 1) * TAB_MARK_GAP
+        for k in range(n):
+            mx = cx - span / 2 + k * (TAB_MARK + TAB_MARK_GAP)
+            s.append(f"  translate([{mx:.2f},{TAB_BASE / 2 - TAB_MARK / 2},"
+                     f"{TAB_T - TAB_MARK_DEPTH}]) "
+                     f"cube([{TAB_MARK},{TAB_MARK},{TAB_MARK_DEPTH + 1}]);")
+    s.append("}")
+    return s
+
+
 def scad():
-    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v5", "$fn=96;"]
+    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v6", "$fn=96;"]
     labels = {"bar A": "bar A: hole axis horizontal, printed flat",
               "bar B": "bar B: hole axis vertical, stands on a mouth face"}
     for name, upright, y0 in bar_places():
@@ -297,6 +401,7 @@ def scad():
             out.append(f"  translate([{mx:.2f},{MARK_Y},-1]) "
                        f"cube([{MARK},{MARK},{MARK_DEPTH+1}]);")
     out.append("}")
+    out += tab_scad()
     return "\n".join(out) + "\n"
 
 
@@ -318,6 +423,11 @@ if __name__ == "__main__":
             i + 1, pocket_x(i), len(xs), MARK, xs[0], xs[-1] + MARK))
     print("wall behind a mark to the pin bore %.2f mm" % (
         BAR_H / 2 - (PIN_D + 0.15) / 2 - MARK_DEPTH))
+    for i, d in enumerate(TAB_HOLES):
+        print("tab tongue %d: hole %.2f, walls %.1f tip / %.1f sides and base, "
+              "%.1f thick, %d marks" % (i + 1, d, TAB_THIN, TAB_THICK, TAB_T,
+                                        i + 1))
+    print("tab pull %d g = %.2f N" % (TAB_HANG_G, TAB_HANG_G * 9.81 / 1000))
     for name, b in bodies():
         print("%-12s x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % ((name,) + b))
     print(HAND_NOTE)

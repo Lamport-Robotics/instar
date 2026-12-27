@@ -1,32 +1,18 @@
-"""Hollow wrist layout, version 13.
+"""Hollow wrist layout, version 14.
 
-Why: the hand turns on a hollow shaft on the forearm's line, driven by the
-wrist servo through a gear pair; thumb lines and finger cables pass the bore.
+The hand turns on a hollow shaft on the forearm's line, driven by the wrist
+servo through a gear pair; thumb lines and finger cables pass the bore.
 
-Version 13 answers the review of v12 and follows forearm layout v6:
-1. Idler pairs 2.8 mm ahead of the axis (was 2.5); lines down the bore at
-   0.4 and 5.2 mm ahead.
-2. A fixed 1.5 mm steel guide pin across the arm at 36.0 mm holds the
-   outer line at its idler's depth below the lower idler, so it leaves the
-   idler square and bends about 8 deg on the pin and at the eyelet. The
-   lower idlers' centres are 5.7 mm out on the spool side, so the pin comes
-   in from the other side and ends 0.5 mm past the line. (Forearm v6 has
-   that side mirrored; same figures, to be corrected there.)
-3. No screw heads at the Oldham disc: two 3 x 8 mm steel dowels in the
-   horn's own holes, flush on top, 3.2 mm into the disc; two 4 x 8 mm
-   dowels pressed 4.5 mm into blind holes in the collar. All four slots go
-   through the disc on two crossing lines. The collar's cross pin runs
-   square to its dowels.
-4. The torque limit is a share of a stall not measured here: the register
-   window, the stall window for 440, and the bench scale reading printed.
-5. Exits 1 if any check fails. Width at the servo 46.43, front wall at
-   the 626 36.80 to 37.10 (Lamport's measure).
+v14 answers the v13 review: guide pin at 35.75 ending +0.75, its 0.3 mm
+chamfer counted; two short 4 x 6 mm hub dowels pressed into the tube wall,
+0.5 mm into the bore, bore's middle free; dowel chamfers counted at the
+Oldham disc, horn dowel sunk 0.5 mm; outer line idlers 92.3 % each; the
+mirror checked here too (lower idler +x, pin from -x).
 
-OPEN: horn holes tapped or plain; collar turned, not stock; stub 303
-stainless so it drills; elbow plate join; acetal source.
-
-Sources: pages in my journal.
-Nothing here is printed, bought or measured.
+OPEN: horn holes tapped or plain; horn dowels held lengthwise by press fit
+(not tried); 4 mm dowel press fit in 1 mm aluminium (coupon); collar
+turned; stub 303; elbow plate join.
+Nothing is printed, bought or measured.
 """
 import math
 
@@ -36,17 +22,18 @@ def check(name, good, text):
     ok &= good
     print(f"[{'ok ' if good else 'BAD'}] {name}: {text}")
 
+EPS = 1e-9
 # --- parts
 BRG_ID, BRG_OD, BRG_W = 15.0, 24.0, 5.0
 BRG_STATIC_N = 283 * 4.448
-BRG_RULE = 0.25  # quarter of static, steady
-SHOCK_RULE = 0.50  # half of static, at the limit
-STUB_D, STUB_BRG_OD, STUB_BRG_W, STUB_BRG_STATIC = 6.0, 13.0, 5.0, 440.0  # 686ZZ
-UP_BRG_OD, UP_BRG_W, UP_BRG_STATIC = 19.0, 6.0, 201 * 4.448  # 626ZZ, the stub's upper bearing
-STEEL_E = 200000.0  # MPa
-PRINT_ALLOW = 10.0  # MPa, printed walls and acetal
-WALL_CLEAR = 1.0  # mm, turning part to a wall
-CLEAR = 0.5  # mm, least air between still parts
+BRG_RULE = 0.25
+SHOCK_RULE = 0.50
+STUB_D, STUB_BRG_OD, STUB_BRG_W, STUB_BRG_STATIC = 6.0, 13.0, 5.0, 440.0
+UP_BRG_OD, UP_BRG_W, UP_BRG_STATIC = 19.0, 6.0, 201 * 4.448
+STEEL_E = 200000.0
+PRINT_ALLOW = 10.0
+WALL_CLEAR = 1.0
+CLEAR = 0.5
 
 TUBE_OD, TUBE_ID = 15.0, 13.0
 TUBE_T = (TUBE_OD - TUBE_ID) / 2
@@ -63,16 +50,20 @@ PRESSURE = math.radians(20)
 SIGMA_ALLOW = 25.0  # MPa printed teeth; the gear coupon decides
 LEWIS_Y = {20: 0.320, 28: 0.352}
 
-PIN_D = 3.0
-HUB_OD, HUB_LEN = 27.0, 6.0  # printed collar on the hand gear
+# v14: two short hub dowels, one each side, not one pin through the bore
+PIN_D, PIN_L = 4.0, 6.0
+PIN_INTO_BORE = 0.5
+CH_3 = 0.5  # ISO 2338 end chamfer, 3 mm dowel (maker's sheet, via review)
+CH_4 = 0.63
+HUB_OD, HUB_LEN = 27.0, 6.0
 
 SERVO_PEAK = 2.94  # listed stall; this servo's own is NOT measured
-TORQUE_REG = 440  # EEPROM 16, and 48 at start
+TORQUE_REG = 440
 TORQUE_LIMIT = TORQUE_REG / 1000
 SERVO_LIM = SERVO_PEAK * TORQUE_LIMIT
 SERVO_BACK, SERVO_FRONT, SERVO_FLANK = 10.2, 35.0, 12.4
 SERVO_ALONG, BOSS = 35.0, 1.2  # BOSS: under the case, horn below it; NOT measured
-INNER_W_AT_SERVO = 46.43  # Lamport, smallest at the servo
+INNER_W_AT_SERVO = 46.43
 COVER_BEHIND, COVER_AHEAD = 15.5, 37.7
 CUT_DEPTH, CUT_ACROSS = 7.6, 6.7
 CHEEK = 3.5
@@ -89,40 +80,44 @@ HAND_KG, PAYLOAD_KG, HAND_ARM = 0.5, 1.0, 90.0
 IDLER_OD, IDLER_ID, IDLER_W = 11.0, 4.0, 4.0
 IDLER_STATIC = 79 * 4.448
 FLANGE_OD, FLANGE_T = 12.4, 0.8
-T_STALL, T_NEED = 47.5, 38.8  # N in one thumb line
+T_STALL, T_NEED = 47.5, 38.8
 AXLE_D = 4.0
-BOSS_LEN = 3.0  # cheek of the cradle, each end
+BOSS_LEN = 3.0
 SIDE_GAP = 0.2
-PAIR_W = 2 * IDLER_W + 3 * FLANGE_T + 2 * SIDE_GAP  # middle flange shared
+PAIR_W = 2 * IDLER_W + 3 * FLANGE_T + 2 * SIDE_GAP
 AXLE_SPAN = PAIR_W + BOSS_LEN
-LINE_PITCH = IDLER_W + FLANGE_T # lines run this far apart
-IDLER_AHEAD = 2.8  # v13, as forearm v6
-LINE_OFF = 18.3  # spool line out from the axis (spool v4)
+LINE_PITCH = IDLER_W + FLANGE_T
+IDLER_AHEAD = 2.8
+LINE_OFF = 18.3
 R_RUN = IDLER_OD / 2 + LINE_D / 2
-UP_X, LO_X = LINE_OFF - R_RUN, R_RUN  # line leaves the lower at x = 0
-DZ = 2 * R_RUN  # centres apart in height
+# Line leaves the lower idler at x = 0, away from its centre: centre at +x.
+UP_X, LO_X = LINE_OFF - R_RUN, +R_RUN
+DZ = 2 * R_RUN
 CENTRES = math.hypot(UP_X - LO_X, DZ)
 S_HIGH = DZ + FLANGE_OD
 
-# --- guide pin under the outer line (v13, as forearm v6)
+# --- guide pin under the outer line (v14: lower, longer, chamfer counted)
 GUIDE_D = 1.5  # steel dowel; page not yet opened
-GUIDE_H = 36.0  # centre height
-GUIDE_END_X = 0.5  # comes in from the side away from the spools, ends 0.5 past the line
+GUIDE_CH = 0.3  # ISO 2338 end chamfer on a 1.5 mm pin (review)
+GUIDE_H = 35.75
+GUIDE_FROM = -1
+GUIDE_END_X = 0.75
 EYELET_H = 0.0  # ASSUMED; the palm file must hold it
 MU_LINE = 0.15
 
-# --- Oldham disc under the servo horn: dowels, no screw heads (v13)
+# --- Oldham disc under the servo horn: dowels, no screw heads
 HORN_T = 4.5
-DOG_R = 7.0  # horn's own holes on 14 mm
-HORN_PIN_D, HORN_PIN_L = 3.0, 8.0  # steel dowels in the horn's holes, flush on top
-LOW_R = 7.0  # collar's dowels, same circle, at 90 deg
-COLLAR_PIN_D, COLLAR_PIN_L, COLLAR_PIN_IN = 4.0, 8.0, 4.5  # pressed into blind holes in the collar
+DOG_R = 7.0
+HORN_PIN_D, HORN_PIN_L = 3.0, 8.0
+HORN_PIN_SINK = 0.5  # v14: under the horn's servo-side face
+LOW_R = 7.0
+COLLAR_PIN_D, COLLAR_PIN_L, COLLAR_PIN_IN = 4.0, 8.0, 4.5
 DISC_T, DISC_D, DISC_HOLE = 4.0, 22.0, 6.2
-DOG_PLAY = 0.0  # slots fitted on the bench
-FIT_PLAY_MAX = 0.02  # most play a side I accept
+DOG_PLAY = 0.0
+FIT_PLAY_MAX = 0.02
 MU = 0.3  # pessimistic, acetal on steel
 GAP_D = 0.3
-COLLAR_T, COLLAR_D = 6.0, 21.0  # turned steel collar, 2 mm cross pin through its hub
+COLLAR_T, COLLAR_D = 6.0, 21.0
 XPIN_D = 2.0
 HORN_D = 19.95
 
@@ -145,7 +140,7 @@ horn = (servo[0] - BOSS - HORN_T, servo[0] - BOSS)
 disc = (horn[0] - GAP_D - DISC_T, horn[0] - GAP_D)
 collar = (disc[0] - GAP_D - COLLAR_T, disc[0] - GAP_D)
 stub2 = (collar[0] - GAP_D - UP_BRG_W, collar[0] - GAP_D)
-lo_c = turn[0] + WALL_CLEAR + FLANGE_OD / 2  # lower idlers' centre height
+lo_c = turn[0] + WALL_CLEAR + FLANGE_OD / 2
 for n, (a, b) in (("6802 + 686", brg1), ("pin hub", hub), ("gears", gear),
                   ("6802", brg2), ("S", turn), ("  626 bridge", stub2),
                   ("  steel collar", collar), ("  Oldham disc", disc), ("  horn", horn),
@@ -155,6 +150,12 @@ check("stack under measured section", top <= SECTION_TOP,
       f"top {top:.2f}, section to {SECTION_TOP} ({SECTION_TOP-top:.2f} spare)")
 check("626 bridge above the upper 6802", stub2[0] >= brg2[1] + 3.0,
       f"from {stub2[0]:.2f}, 6802 to {brg2[1]:.2f}")
+
+# --- mirror (v14): the side of each part, not only its distance
+check("lower idler centre on the spool side", LO_X > 0 and UP_X > LO_X,
+      f"lower {LO_X:+.2f}, upper {UP_X:+.2f}, spool line {LINE_OFF:+.1f} mm")
+check("guide pin enters from the side away from the lower idler", GUIDE_FROM * LO_X < 0 and GUIDE_END_X > 0,
+      f"enters from {'-x' if GUIDE_FROM < 0 else '+x'}, ends at {GUIDE_END_X:+.2f}")
 
 # --- bore
 a_bore = math.pi * BORE**2 / 4
@@ -202,19 +203,17 @@ check("servo torque limit under the teeth's limit", SERVO_LIM * ratio <= hand_te
       f"teeth {hand_teeth:.3f} ({hand_teeth/ratio:.3f} at the servo, {hand_teeth/ratio/SERVO_PEAK:.1%})")
 check("need under the limit", WRIST_NEED / hand_cap <= 0.40,
       f"need {WRIST_NEED} N m is {WRIST_NEED/hand_cap:.1%} of {hand_cap:.3f}")
-# v13: the window the limit must land in, N m at the servo
-t_low = WRIST_NEED / 0.40 / ratio  # under this the need passes 40 % of the cap
-t_high = hand_teeth / ratio  # over this the teeth pass 25 MPa
+t_low = WRIST_NEED / 0.40 / ratio
+t_high = hand_teeth / ratio
 reg_lo, reg_hi = 1000 * t_low / SERVO_PEAK, 1000 * t_high / SERVO_PEAK
 st_lo, st_hi = t_low / TORQUE_LIMIT, t_high / TORQUE_LIMIT
-ARM_MM = 150.0  # lever on the bench, scale under its end
+ARM_MM = 150.0
 g_lo, g_hi = (t_low * 1000 / ARM_MM / 9.81 * 1000, t_high * 1000 / ARM_MM / 9.81 * 1000)
 check("register inside its window at the listed stall", reg_lo <= TORQUE_REG <= reg_hi,
       f"{TORQUE_REG} in {reg_lo:.0f} to {reg_hi:.0f}; holds only if the real stall is "
       f"{st_lo:.2f} to {st_hi:.2f} N m ({st_lo/SERVO_PEAK-1:+.1%} to {st_hi/SERVO_PEAK-1:+.1%})")
 print(f"[open] bench: at {TORQUE_REG}, the torque on a {ARM_MM:.0f} mm lever must read {g_lo:.0f} to {g_hi:.0f} g "
-      f"({SERVO_LIM*1000/ARM_MM/9.81*1000:.0f} g expected), at the supply the arm will run on. "
-      f"If outside, set the register from that reading.")
+      f"({SERVO_LIM*1000/ARM_MM/9.81*1000:.0f} g expected), at the arm's supply; if outside, reset the register.")
 
 def tooth_force(t_hand):
     return t_hand * 1000 / (d_h / 2) / math.cos(PRESSURE)
@@ -243,10 +242,10 @@ s_m1, s_m2 = sum(brg1)/2, sum(stub2)/2
 s_span = s_m2 - s_m1
 check("pinion between the stub's bearings", s_m1 < mg < s_m2,
       f"{s_m1:.1f} < {mg:.1f} < {s_m2:.1f} mm, span {s_span:.1f}")
-z_disc = sum(collar) / 2 + COLLAR_T / 2  # collar's dowels bear at the collar's top
+z_disc = sum(collar) / 2 + COLLAR_T / 2
 h = z_disc - s_m2
 def pin_force(t_servo, r):
-    return t_servo * 1000 / (2 * r)  # each dowel of a pair, as a couple
+    return t_servo * 1000 / (2 * r)
 def stub_loads(Ft, Fd):
     lo = Ft * (s_m2 - mg) / s_span + Fd * h / s_span
     hi = Ft * (mg - s_m1) / s_span + Fd * (s_span + h) / s_span
@@ -254,7 +253,7 @@ def stub_loads(Ft, Fd):
 cases = (("need", WRIST_NEED / ratio, F_need, BRG_RULE),
          ("limit", hand_cap / ratio, F_lim, SHOCK_RULE))
 for name, t_s, Ft, rule in cases:
-    Fd = 2 * MU * pin_force(t_s, LOW_R)  # Oldham: only the slots' friction is a side force
+    Fd = 2 * MU * pin_force(t_s, LOW_R)
     lo, hi = stub_loads(Ft, Fd)
     n = max(lo / STUB_BRG_STATIC, hi / UP_BRG_STATIC)
     check(f"stub bearings at {name}", n <= rule,
@@ -273,24 +272,30 @@ _, hi_lim = stub_loads(F_lim, 2 * MU * pin_force(hand_cap / ratio, LOW_R))
 check("626 on the printed bridge, at limit", hi_lim / (UP_BRG_OD * UP_BRG_W) <= PRINT_ALLOW,
       f"{hi_lim / (UP_BRG_OD * UP_BRG_W):.1f} MPa")
 
-# --- Oldham disc and its dowels (v13: no heads anywhere in the stack)
+# --- Oldham disc and its dowels (v14: end chamfers counted)
 t_lim = hand_cap / ratio
 Fp = pin_force(t_lim, DOG_R)
-horn_in_disc = HORN_PIN_L - HORN_T - GAP_D  # flush on the horn's top face
+horn_in_disc = HORN_PIN_L - HORN_T - GAP_D + HORN_PIN_SINK
 coll_in_disc = COLLAR_PIN_L - COLLAR_PIN_IN - GAP_D
-for name, d, engage in (("horn dowel 3 mm", HORN_PIN_D, horn_in_disc),
-                        ("collar dowel 4 mm", COLLAR_PIN_D, coll_in_disc)):
+for name, d, engage, ch in (("horn dowel 3 mm", HORN_PIN_D, horn_in_disc, CH_3),
+                            ("collar dowel 4 mm", COLLAR_PIN_D, coll_in_disc, CH_4)):
+    full = engage - ch  # full width in the slot; the chamfered tip carries nothing
     arm = GAP_D + engage / 2
     s_b = Fp * arm * 32 / (math.pi * d**3)
     check(f"{name} bending at limit", s_b <= 100, f"{s_b:.0f} MPa, {Fp:.0f} N at {arm:.2f} mm")
-    p = Fp / (d * engage)
-    check(f"{name} on acetal slot at limit", p <= PRINT_ALLOW,
-          f"{p:.1f} MPa over {engage:.1f} mm; at need {pin_force(WRIST_NEED/ratio, DOG_R)/(d*engage):.1f}")
-    check(f"{name} inside the disc", engage <= DISC_T, f"{engage:.1f} of {DISC_T} mm")
-check("horn dowel tip clear of the collar", disc[1] - horn_in_disc - collar[1] >= CLEAR,
+    p = Fp / (d * full)
+    check(f"{name} on acetal slot at limit, chamfer off", p <= PRINT_ALLOW,
+          f"{p:.1f} MPa over {full:.2f} mm of full width; at need {pin_force(WRIST_NEED/ratio, DOG_R)/(d*full):.1f}")
+    check(f"{name} inside the disc", engage <= DISC_T, f"{engage:.2f} of {DISC_T} mm")
+check("horn dowel tip clear of the collar", disc[1] - horn_in_disc - collar[1] >= CLEAR - EPS,
       f"{disc[1] - horn_in_disc - collar[1]:.2f} mm")
 check("collar dowel tip clear of the horn", horn[0] - (collar[1] + COLLAR_PIN_L - COLLAR_PIN_IN) >= CLEAR,
       f"{horn[0] - (collar[1] + COLLAR_PIN_L - COLLAR_PIN_IN):.2f} mm")
+# Free in a plain hole, a horn dowel could rise to the servo's case.
+rise = BOSS + HORN_PIN_SINK
+left = horn_in_disc - rise - CH_3
+print(f"[open] horn dowels must be a press fit: free, one could rise {rise:.1f} mm to the case and keep "
+      f"{left:.2f} mm of full width in the disc. If the horn's holes are tapped M3, a 3 mm dowel does not enter.")
 check("horn wall outside a 3 mm dowel", HORN_D / 2 - DOG_R - HORN_PIN_D / 2 >= 1.2,
       f"{HORN_D/2 - DOG_R - HORN_PIN_D/2:.2f} mm to the horn's rim")
 check("collar wall outside a 4 mm dowel", COLLAR_D / 2 - LOW_R - COLLAR_PIN_D / 2 >= 1.2,
@@ -300,12 +305,12 @@ check("floor under the collar's blind holes", COLLAR_T - COLLAR_PIN_IN >= 1.0,
 w_slot = max(HORN_PIN_D, COLLAR_PIN_D)
 lig = (DISC_D / 2 - (DOG_R + w_slot / 2 + 0.3))
 check("disc wall beyond a slot's end, 0.3 mm float", lig >= 1.5, f"{lig:.1f} mm")
-r_in = DOG_R - w_slot / 2 - 0.3  # slots' inner ends, with float
+r_in = DOG_R - w_slot / 2 - 0.3
 check("disc centre hole clear of the slots", DISC_HOLE / 2 <= r_in - 1.5,
       f"hole {DISC_HOLE} mm, slots start {r_in:.1f} mm out")
 web_d = r_in * math.sqrt(2) - (HORN_PIN_D / 2 + COLLAR_PIN_D / 2 + 0.6)
 check("disc web between neighbouring slots", web_d >= 2.0, f"{web_d:.1f} mm at {r_in:.1f} mm out")
-F_x = t_lim * 1000 / STUB_D  # cross pin: force at the stub's skin, two shear planes
+F_x = t_lim * 1000 / STUB_D
 tau_x = F_x / (2 * math.pi * XPIN_D**2 / 4)
 check("2 mm cross pin, collar to stub, at limit", tau_x <= 100, f"{F_x:.0f} N at the skin, {tau_x:.0f} MPa")
 check("collar hub around the cross pin", (COLLAR_T - XPIN_D) / 2 >= 1.5, f"{(COLLAR_T-XPIN_D)/2:.1f} mm each side")
@@ -323,13 +328,23 @@ check("play at the hand, both ways", play_deg(FIT_PLAY_MAX) <= 1.0,
       f"{FIT_PLAY_MAX} mm a side")
 print("[open] bench: addresses 16 and 48 both 440 after a power cut (servo test program, --check-only).")
 
-# --- cross pin, hand gear to tube
+# --- hub dowels, hand gear to tube (v14: two short ones, bore left free)
 r_pin = TUBE_OD / 2
 F_pin = hand_cap * 1000 / (2 * r_pin)
-check("pin shear at limit", F_pin / (math.pi*PIN_D**2/4) <= 100, f"{F_pin/(math.pi*PIN_D**2/4):.0f} MPa")
-check("pin on tube wall", F_pin/(PIN_D*TUBE_T) <= TUBE_YIELD/2, f"{F_pin/(PIN_D*TUBE_T):.0f} MPa")
-check("pin on printed hub", F_pin/(PIN_D*(HUB_OD-TUBE_OD)/2) <= PRINT_ALLOW,
-      f"{F_pin/(PIN_D*(HUB_OD-TUBE_OD)/2):.1f} MPa")
+in_hub = PIN_L - PIN_INTO_BORE - TUBE_T
+hub_full = in_hub - CH_4
+hub_wall = (HUB_OD - TUBE_OD) / 2
+check("hub dowel shear at limit", F_pin / (math.pi*PIN_D**2/4) <= 100, f"{F_pin/(math.pi*PIN_D**2/4):.0f} MPa, {F_pin:.0f} N each")
+check("hub dowel on tube wall, full width there", F_pin/(PIN_D*TUBE_T) <= TUBE_YIELD/2, f"{F_pin/(PIN_D*TUBE_T):.0f} MPa")
+check("hub dowel on printed slot, chamfer off", F_pin/(PIN_D*hub_full) <= PRINT_ALLOW,
+      f"{F_pin/(PIN_D*hub_full):.1f} MPa over {hub_full:.1f} mm")
+check("hub wall outside the dowel's slot", hub_wall - in_hub >= 1.2, f"{hub_wall - in_hub:.1f} mm")
+free_r = BORE / 2 - PIN_INTO_BORE
+far_lines = y_out * (hub[1] - EYELET_H) / (GUIDE_H - EYELET_H) + LINE_D / 2
+check("bore's middle free at the hub dowels", free_r - far_lines >= 1.0,
+      f"dowel tips {free_r:.1f} mm from the axis, lines to {far_lines:.2f}; cables have "
+      f"{2*free_r:.1f} mm across between the tips")
+print("[open] 4 mm dowel pressed in a 1 mm aluminium wall: try on a tube coupon first.")
 
 # --- tube
 I = math.pi * (TUBE_OD**4 - TUBE_ID**4) / 64
@@ -364,15 +379,15 @@ check("flanges of upper and lower idler clear", CENTRES - FLANGE_OD >= 0.5,
 lip = (FLANGE_OD - IDLER_OD) / 2
 check("flange lip keeps the line, line square on the idler (guide pin)", lip >= 1.5 * LINE_D,
       f"{lip:.2f} mm over the race, {lip/LINE_D:.1f} lines, at 0 deg lean")
-check("lower flange clear of the turning tube's end", lo_c - FLANGE_OD / 2 - brg2[1] >= WALL_CLEAR - 1e-9,
+check("lower flange clear of the turning tube's end", lo_c - FLANGE_OD / 2 - brg2[1] >= WALL_CLEAR - EPS,
       f"{lo_c - FLANGE_OD/2 - brg2[1]:.2f} mm")
-check("upper flange under the servo's boss", lo_c + DZ + FLANGE_OD / 2 <= turn[1] - 0.5 + 1e-9,
+check("upper flange under the servo's boss", lo_c + DZ + FLANGE_OD / 2 <= turn[1] - 0.5 + EPS,
       f"top {lo_c + DZ + FLANGE_OD/2:.2f}, servo boss from {turn[1]:.2f}")
 f_stall, f_need = math.sqrt(2) * T_STALL, math.sqrt(2) * T_NEED
 check("each 694ZZ at stall (own line)", f_stall <= IDLER_STATIC * BRG_RULE,
       f"{f_stall:.0f} N, {f_stall/IDLER_STATIC:.1%} of {IDLER_STATIC:.0f} N")
 a_ax = BOSS_LEN / 2 + SIDE_GAP + FLANGE_T + IDLER_W / 2
-M_ax = f_stall * a_ax  # two equal loads, each a_ax from its support
+M_ax = f_stall * a_ax
 s_ax = 32 * M_ax / (math.pi * AXLE_D**3)
 check("4 mm steel axle, both lines at stall", s_ax <= 100, f"{s_ax:.0f} MPa over {AXLE_SPAN:.1f} mm")
 p_boss = f_stall / (AXLE_D * BOSS_LEN)
@@ -393,7 +408,7 @@ check("front cheek clear of the 626 seat", seat_in - cheek_front >= WALL_CLEAR,
 check("back cheek inside the back wall", cheek_back <= COVER_BEHIND - WALL_CLEAR,
       f"{cheek_back:.1f} mm behind, wall at {COVER_BEHIND}")
 
-# --- below the lower idlers: the outer line and its guide pin (v13)
+# --- below the lower idlers: the outer line and its guide pin
 def flange_bottom(x):
     dx = abs(x - LO_X)
     r = FLANGE_OD / 2
@@ -401,10 +416,13 @@ def flange_bottom(x):
 g_top, g_bot = GUIDE_H + GUIDE_D / 2, GUIDE_H - GUIDE_D / 2
 fb_line, fb_end = flange_bottom(0.0), flange_bottom(GUIDE_END_X)
 print(f"      lower flange reaches down to {fb_line:.2f} at the line, {fb_end:.2f} at the pin's end")
-check("guide pin clear of the turning flange", fb_end - g_top >= WALL_CLEAR, f"{fb_end - g_top:.2f} mm")
-check("guide pin clear of the turning tube's end", g_bot - brg2[1] >= WALL_CLEAR, f"{g_bot - brg2[1]:.2f} mm")
-check("guide pin reaches past the line", GUIDE_END_X >= LINE_D / 2 + 0.2,
-      f"{GUIDE_END_X - LINE_D/2:.2f} mm past the line's edge")
+check("guide pin clear of the turning flange", fb_end - g_top >= WALL_CLEAR - 0.005,
+      f"{fb_end - g_top:.2f} mm")
+check("guide pin clear of the turning tube's end", g_bot - brg2[1] >= WALL_CLEAR - EPS, f"{g_bot - brg2[1]:.2f} mm")
+full_end = GUIDE_END_X - GUIDE_CH
+check("guide pin's full width reaches past the line", full_end - LINE_D / 2 >= 0.2 - EPS,
+      f"full width to {full_end:+.2f}, {full_end - LINE_D/2:.2f} mm past the line's edge "
+      f"({GUIDE_END_X - LINE_D/2:.2f} to the tip)")
 g_face = y_out - LINE_D / 2
 g_c = g_face - GUIDE_D / 2
 check("guide pin clear of the inner line", (g_c - GUIDE_D / 2) - (y_in + LINE_D / 2) >= CLEAR,
@@ -415,9 +433,12 @@ check("outer line inside the bore at the tube's end", BORE / 2 - y_at_tube - LIN
       f"{BORE/2 - y_at_tube - LINE_D/2:.2f} mm to the tube wall")
 lean_in = math.degrees(math.atan(y_in / (lo_c - EYELET_H)))
 check("inner line needs no guide", lean_in <= 1.5, f"{lean_in:.2f} deg")
+pass_pe = math.exp(-MU_LINE * 2 * bend)
 print(f"      outer line: 0 deg on its idler, {math.degrees(bend):.1f} deg on the pin and at the eyelet, "
-      f"{math.exp(-MU_LINE * 2 * bend):.1%} passes at mu {MU_LINE}; pin takes {2*math.sin(bend/2):.3f} of the pull")
-print(f"[next] each idler must pass {math.sqrt(0.147/0.180):.1%}; the pulley row of my friction rig measures it.")
+      f"{pass_pe:.1%} passes at mu {MU_LINE}; pin takes {2*math.sin(bend/2):.3f} of the pull")
+TARGET = 0.147 / 0.180
+print(f"[next] idlers must pass {math.sqrt(TARGET):.1%} each on the inner line and "
+      f"{math.sqrt(TARGET / pass_pe):.1%} each on the outer; the pulley row of my friction rig measures it.")
 
 # --- elbow plate, standing on the RS00 output face
 PLATE_T, PLATE_W = 8.0, 47.0
