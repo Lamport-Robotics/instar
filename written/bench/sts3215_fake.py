@@ -2,26 +2,34 @@
 """Pretend STS3215 servo for dry runs of sts3215_test.py only. Never used in
 a real run. It follows the Waveshare memory table as that program reads it:
 48 loaded from 16 at power-up, the lock at 55, torque on by a write to 40
-(or, as a fault to test, to another address). Version 1, moved out of
-sts3215_test.py v5 so that file stays readable.
+(or, as a fault to test, to another address). Version 2 adds the protection
+addresses 19, 34, 35, 36 at the table's initial values (19 has none given;
+0 here), a stall that stops short of the limit (weak), a supply voltage, and
+a servo that answers every packet with status 1 (voltage).
+It does not model the overload protection itself or a sagging supply.
 """
 import time
 from sts3215_test import (ADDR_ID, ADDR_MAX_TORQUE, ADDR_PHASE, ADDR_TORQUE_EN,
                           ADDR_GOAL, ADDR_SPEED, ADDR_TQ_LIMIT, ADDR_LOCK, ADDR_POS,
                           ADDR_LOAD, ADDR_VOLT, ADDR_TEMP, ADDR_CURRENT,
+                          ADDR_PROT_ON, ADDR_HOLD_TQ, ADDR_PROT_TIME, ADDR_OVERLOAD,
                           STEPS_PER_S_PER_COUNT, checksum, signed15, enc15)
 
 
 class FakeServo:
     """Pretend servo, dry runs only; the arguments are its faults."""
     def __init__(self, sid, phase=0, start=2048, eeprom16=1000, keep_ok=True,
-                 enable_on=ADDR_GOAL, echo=False, nudge=0, real_unit=None):
+                 enable_on=ADDR_GOAL, echo=False, nudge=0, real_unit=None,
+                 weak=None, prot_time=200, volt=120, volt_fault=False):
         self.sid, self.mem, self.out = sid, bytearray(80), b""
         self.enable_on, self.echo, self.nudge = enable_on, echo, nudge
         self.real_unit, self.keep_ok = real_unit, keep_ok
+        self.weak, self.volt, self.volt_fault = weak, volt, volt_fault
         self.saved16, self.start = eeprom16, start
         self.cord = None                 # position the cord holds the lever at, in run E
         self.mem[ADDR_ID], self.mem[ADDR_PHASE] = sid, phase
+        self.mem[ADDR_PROT_ON], self.mem[ADDR_HOLD_TQ] = 0, 20
+        self.mem[ADDR_PROT_TIME], self.mem[ADDR_OVERLOAD] = prot_time, 80
         self.power_up()
 
     def power_up(self):
@@ -31,7 +39,7 @@ class FakeServo:
         self.mem[ADDR_LOCK], self.mem[ADDR_TORQUE_EN] = 1, 0
         self.pos = float(self.start)
         self._w2(ADDR_POS, self.start); self._w2(ADDR_GOAL, self.start)
-        self.mem[ADDR_VOLT], self.mem[ADDR_TEMP] = 121, 28
+        self.mem[ADDR_VOLT], self.mem[ADDR_TEMP] = self.volt, 28
         self.questions, self.t = 0, time.time()
 
     def _w2(self, a, v):
@@ -63,7 +71,8 @@ class FakeServo:
             self._w2(ADDR_POS, enc15(int(round(self.pos))))
             moving = abs(goal - self.pos) > 0.5
             if stalled:
-                cur, load = 150, self._r2(ADDR_TQ_LIMIT)   # pretend: 0.975 A, load at the limit
+                lim = self._r2(ADDR_TQ_LIMIT)
+                cur, load = 150, (lim if self.weak is None else min(lim, self.weak))
             else:
                 cur, load = (60, 120) if moving else (15, 30)
             self._w2(ADDR_CURRENT, (cur | 0x8000) if (moving and d < 0) else cur)
@@ -94,7 +103,7 @@ class FakeServo:
         if instr == 2:
             a, ln = params[0], params[1]
             reply = list(self.mem[a:a + ln])
-        body = [self.sid, len(reply) + 2, 0] + reply
+        body = [self.sid, len(reply) + 2, 1 if self.volt_fault else 0] + reply
         self.out = echo + bytes([0xFF, 0xFF] + body + [checksum(body)])
 
     def read(self, n):
