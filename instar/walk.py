@@ -328,9 +328,10 @@ def answer(doc, obs):
     return np.tanh(x[: len(doc["legs"])])
 
 
-def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN):
+def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN, ramp=0.0):
     """Walks a saved policy on a file with plain MuJoCo and measures what happens. With cap under 1 the knee
-    and ankle motors give no more than that share of their peak, whatever the walk was learned with."""
+    and ankle motors give no more than that share of their peak, whatever the walk was learned with. With ramp
+    the speed it is asked for rises from nothing in a straight line over that many seconds, then stays."""
     mo = motors(m)
     if mo["names"] != doc["joints"]:
         raise SystemExit("this policy was learned on other motors than this file has")
@@ -362,7 +363,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
         down = rot.T @ np.array([0.0, 0.0, -1.0])
         turn = 2 * math.pi * ((k * step / doc["period_s"]) % 1.0)
         turned = [math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))] if faces else []
-        obs = np.concatenate([d.qvel[3:6], down, turned, [ask], [math.sin(turn)], [math.cos(turn)], d.qpos[mo["q"]] - pose, d.qvel[mo["v"]] * 0.05, last])
+        obs = np.concatenate([d.qvel[3:6], down, turned, [ask * min(1.0, k * step / ramp) if ramp > 0 else ask], [math.sin(turn)], [math.cos(turn)], d.qpos[mo["q"]] - pose, d.qvel[mo["v"]] * 0.05, last])
         h = (obs - mean) / (std + 1e-8)
         for i, (a, b) in enumerate(layers):
             h = h @ a + b
@@ -412,7 +413,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
                        "past": round(max(old["past"], float(past[i] / max(1, ticks))), 3), "long": round(max(old["long"], float(longest[i] * DT)), 3)}
     held = [mo["limit"][i] / mo["peak"][i] for i, n in enumerate(mo["names"]) if n.startswith(CAPPED)]
     rep = {
-        "asked_mps": ask, "seconds": round(lasted, 2), "fell_at_s": fell_at,
+        "asked_mps": ask, **({"ramp_s": ramp} if ramp > 0 else {}), "seconds": round(lasted, 2), "fell_at_s": fell_at,
         "forward_m": round(float(d.qpos[0] - doc["start"][0]), 3), "sideways_m": round(float(d.qpos[1] - doc["start"][1]), 3),
         "speed_mps": round(float(d.qpos[0] - doc["start"][0]) / lasted, 3),
         "turned_deg": round(math.degrees(math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))), 1),
@@ -520,6 +521,7 @@ def main():
     ap.add_argument("--against", default="", help="pairs of joints it earns a little for moving opposite ways, each side with its own: shoulder_pitch+hip_pitch")
     ap.add_argument("--margin", type=float, default=MARGIN, help="with --play: the share of its peak past which a motor's time is counted")
     ap.add_argument("--ask", type=float, default=0.3, help="m/s the finished walk is asked for")
+    ap.add_argument("--ramp", type=float, default=0.0, help="with --play: seconds over which the asked speed rises from nothing, instead of being asked at once")
     ap.add_argument("--smoke", action="store_true", help="a few seconds of learning, to see that everything runs")
     ap.add_argument("--play", help="a policy.json: walk it on the model and print the measurements")
     a = ap.parse_args()
@@ -529,7 +531,7 @@ def main():
         raise SystemExit("pip install mujoco")
     if a.play:
         doc = json.loads(Path(a.play).read_text())
-        print(json.dumps(play(mujoco, mujoco.MjModel.from_xml_path(a.model), doc, ask=a.ask, gif=Path(a.out) / "walk.gif" if a.out != "out/walk" else None, cap=a.cap, margin=a.margin), indent=1))
+        print(json.dumps(play(mujoco, mujoco.MjModel.from_xml_path(a.model), doc, ask=a.ask, gif=Path(a.out) / "walk.gif" if a.out != "out/walk" else None, cap=a.cap, margin=a.margin, ramp=a.ramp), indent=1))
         return
     try:
         learn(a, mujoco)
