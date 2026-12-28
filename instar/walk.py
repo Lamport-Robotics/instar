@@ -7,12 +7,16 @@
     python -m instar.walk written/sim/instar.xml --play out/walk/policy.json --cap 0.4   # the same walk, knees and ankles held to 40%
     python -m instar.walk written/sim/instar.xml --out out/arms --cap 0.4 --also waist,shoulder,elbow   # it drives those too
     python -m instar.walk written/sim/instar.xml --out out/arms --also waist,shoulder,elbow --touching hand+thigh,fore+thigh   # and those parts may meet while it learns
+    python -m instar.walk written/sim/instar.xml --out out/swing --also waist,shoulder,elbow --steady waist --against shoulder_pitch+hip_pitch   # a little for a still waist and arms that swing against the legs
 
 MJX runs thousands of copies of the body at once and PPO (Brax) learns from all of them. The policy sees
 what the body will be able to sense: how it is turning, which way is down, how far it has turned from
 the way it was asked to face, its joints, a clock for its steps and the speed it is asked to walk at. Fifty times a second it answers with a target angle for each
 of the twelve leg joints. The waist, the arms and the neck are held where they start, unless --also
 names some of them by the start of their motors' names: those it then drives as it drives the legs.
+Nothing it is rewarded for names a joint above the hips unless asked: --steady waist gives it a little for
+each such joint that stays near the pose it stands in, and --against shoulder_pitch+hip_pitch a little for
+each side on which the first joint's angle from the pose is the opposite of the second's.
 
 Each motor follows its target with a position hold and gives no more than the file allows: its peak
 torque, falling in a straight line to nothing at the no-load speed written as user="..." on the motor.
@@ -53,6 +57,8 @@ DOWN = 0.006                # m: a sole this close to the floor is on it
 LEGS = ("hip_", "knee_", "ankle_")
 CAPPED = ("knee_", "ankle_")  # the motors --cap holds back
 MARGIN = 0.4                # the share of its peak a motor is meant to stay under; the measurements say how long it spent past it
+STEADY = (0.1, 0.01)        # --steady: what a joint at its pose earns, and the rad squared at which that has fallen to 37%
+AGAINST = (0.05, 0.05)      # --against: the same for a pair whose two angles from the pose add up to nothing
 SEEN = "turning(3) down(3) turned from the way asked, rad(1) asked speed(1) step clock sin cos(2) joint angles from the pose(n) joint speeds*0.05(n) last answer(legs)"
 
 
@@ -71,6 +77,7 @@ def motors(m):
         "legs": np.array([i for i, n in enumerate(names) if n.startswith(LEGS)]),
         "driven": np.array([i for i, n in enumerate(names) if n.startswith(LEGS)]),  # the ones the policy answers for
         "hips": np.array([i for i, n in enumerate(names) if n.startswith(("hip_yaw", "hip_roll"))]),
+        "steady": np.array([], dtype=int), "one": np.array([], dtype=int), "other": np.array([], dtype=int),  # what --steady and --against name
     }
 
 
@@ -87,6 +94,26 @@ def driving(mo, also):
         if not any(n.startswith(a) for n in mo["names"]):
             raise SystemExit(f"--also {a}: no motor's name starts with that. The motors are: " + ", ".join(mo["names"]))
     return dict(mo, driven=np.array([i for i, n in enumerate(mo["names"]) if n.startswith(LEGS + more)]))
+
+
+def preferring(mo, steady, against):
+    """The same motors with the joints it earns a little for holding near the pose, and the pairs it earns a
+    little for moving opposite ways: shoulder_pitch+hip_pitch is left with left and right with right."""
+    names = mo["names"]
+    still = [a.strip() for a in steady if a.strip()]
+    for a in still:
+        if not any(n.startswith(a) for n in names):
+            raise SystemExit(f"--steady {a}: no motor's name starts with that. The motors are: " + ", ".join(names))
+    one, other = [], []
+    for pair in (p.strip() for p in against if p.strip()):
+        a, _, b = pair.partition("+")
+        both = [(a, b)] if {a, b} <= set(names) else [(a + side, b + side) for side in ("_l", "_r") if {a + side, b + side} <= set(names)]
+        if not both:
+            raise SystemExit(f"--against {pair}: no such motors in this file. The motors are: " + ", ".join(names))
+        one += [names.index(x) for x, _ in both]
+        other += [names.index(y) for _, y in both]
+    return dict(mo, steady=np.array([i for i, n in enumerate(names) if n.startswith(tuple(still))] if still else [], dtype=int),
+                one=np.array(one, dtype=int), other=np.array(other, dtype=int))
 
 
 def capped(mo, share):
@@ -235,6 +262,8 @@ def environment(m, mo, pose, qpos0):
                 - 0.01 * jp.sum(jp.square(action - last))                           # smooth answers
                 - 1e-3 * jp.sum(jp.square(ps.qvel[J["v"]][J["driven"]]))            # slow joints
                 - 0.1 * jp.mean(effort)                                             # little of each motor: the sum of (torque / peak) squared
+                + STEADY[0] * jp.sum(jp.exp(-jp.square(bend[J["steady"]]) / STEADY[1]))                      # --steady: these stay near the pose
+                + AGAINST[0] * jp.sum(jp.exp(-jp.square(bend[J["one"]] + bend[J["other"]]) / AGAINST[1]))    # --against: these pairs move opposite ways
             )
             sound = jp.all(jp.isfinite(ps.qpos)) & jp.all(jp.isfinite(ps.qvel)) & (jp.max(jp.abs(jp.nan_to_num(ps.qvel))) < 200.0)
             fell = (-down[2] < 0.8) | (h < 0.7 * h0) | jp.logical_not(sound)
@@ -316,7 +345,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
     layers = [(np.array(l["w"]), np.array(l["b"])) for l in doc["layers"]]
     mean, std = np.array(doc["mean"]), np.array(doc["std"])
     step, last = FRAMES * DT, np.zeros(len(legs))
-    used, spun, later, bent = np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu)
+    used, spun, later, bent, sat = np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu)
     past, run, longest, ticks = np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), 0
     was_on, landings, heights, tilt, fell_at, touched = np.array([True, True]), [[], []], [], 0.0, None, {}
     renderer, frames = None, []
@@ -361,6 +390,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
         was_on = on
         heights.append(float(d.qpos[2]))
         bent = np.maximum(bent, np.abs(d.qpos[mo["q"]] - pose))
+        sat += d.qpos[mo["q"]] - pose
         tilt = max(tilt, math.degrees(math.acos(max(-1.0, min(1.0, -down[2])))))
         if renderer is not None and k % 2 == 0 and k * step < 12:
             renderer.update_scene(d, cam)
@@ -390,6 +420,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
         "steps": len(landings[0]) + len(landings[1]), "stride_m": round(float(np.mean(strides)), 3) if strides else None,
         "share_of_peak_torque": {k: v["torque"] for k, v in kinds.items()}, "share_of_no_load_speed": {k: v["speed"] for k, v in kinds.items()},
         "share_of_peak_torque_after_first_tick": {k: v["later"] for k, v in kinds.items()}, "most_deg_from_pose": {k: v["bent"] for k, v in kinds.items()},
+        "mean_deg_from_pose": {n: round(math.degrees(float(sat[i]) / (k + 1)), 1) for i, n in enumerate(mo["names"])},
         "driven": sorted({n.rsplit("_", 1)[0] if n.endswith(("_l", "_r")) else n for n in (mo["names"][i] for i in legs)}),
         "knees_and_ankles_held_to": round(float(min(held)), 3) if held else 1.0, "margin": margin,
         "share_of_time_past_margin": {k: v["past"] for k, v in kinds.items()}, "longest_s_past_margin": {k: v["long"] for k, v in kinds.items()},
@@ -414,12 +445,14 @@ def learn(a, mujoco):
     written = mujoco.MjModel.from_xml_path(a.model)
     touching = [p for p in a.touching.split(",") if p]
     m = for_learning(mujoco, a.model, touching)
-    mo = driving(capped(motors(m), a.cap), a.also.split(","))
+    mo = preferring(driving(capped(motors(m), a.cap), a.also.split(",")), a.steady.split(","), a.against.split(","))
     pose, qpos0 = standing(mujoco, m, mo)
     limits = sorted({(float(p), float(w)) for p, w in zip(mo["peak"], mo["w0"])}, reverse=True)
     print(f"{m.nu} motors, {len(mo['driven'])} of them driven, {m.body_mass.sum():.3f} kg, pelvis at {qpos0[2]:.3f} m, on {jax.devices()[0]}")
     if len(mo["driven"]) > len(mo["legs"]):
         print("beside the legs it drives: " + ", ".join(mo["names"][i] for i in mo["driven"] if i not in set(mo["legs"].tolist())), flush=True)
+    if len(mo["steady"]) or len(mo["one"]):
+        print("a little is given for: " + ", ".join([f"{mo['names'][i]} near its pose" for i in mo["steady"]] + [f"{mo['names'][i]} against {mo['names'][j]}" for i, j in zip(mo["one"], mo["other"])]), flush=True)
     if m.npair:
         print("while it learns these may meet: " + ", ".join(f"{m.geom(int(m.pair_geom1[i])).name}+{m.geom(int(m.pair_geom2[i])).name}" for i in range(m.npair)), flush=True)
     print("speed limits: " + ", ".join(f"{p:g} N m to {w:.1f} rad/s" if np.isfinite(w) else f"{p:g} N m none" for p, w in limits), flush=True)
@@ -465,7 +498,8 @@ def learn(a, mujoco):
     rep = {"walks": [play(mujoco, written, doc, ask=v, gif=out / "walk.gif" if v == a.ask else None) for v in asked]}
     if a.cap > MARGIN:
         rep["held_to_margin"] = [play(mujoco, written, doc, ask=v, cap=MARGIN) for v in asked]
-    rep.update(learned_steps=int(kept["steps"]), copies=a.envs, met_while_learning=["soles+floor"] + touching, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
+    rep.update(learned_steps=int(kept["steps"]), copies=a.envs, met_while_learning=["soles+floor"] + touching,
+               a_little_for={"near_its_pose": [mo["names"][i] for i in mo["steady"]], "against": [f"{mo['names'][i]}+{mo['names'][j]}" for i, j in zip(mo["one"], mo["other"])]}, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
     (out / "report.json").write_text(json.dumps(rep, indent=1))
     for walk in rep["walks"] + rep.get("held_to_margin", []):
         print(json.dumps(walk))
@@ -482,6 +516,8 @@ def main():
     ap.add_argument("--cap", type=float, default=1.0, help="the share of its peak torque a knee or ankle motor may give, 0.6 for 60%%; with --play it holds a saved walk back")
     ap.add_argument("--also", default="", help="more motors for it to drive beside the legs, by the start of their names: waist,shoulder,elbow")
     ap.add_argument("--touching", default="", help="parts that may meet while it learns, beside soles and floor: hand+thigh,fore+thigh")
+    ap.add_argument("--steady", default="", help="joints it earns a little for keeping near the pose it stands in, by the start of their motors' names: waist")
+    ap.add_argument("--against", default="", help="pairs of joints it earns a little for moving opposite ways, each side with its own: shoulder_pitch+hip_pitch")
     ap.add_argument("--margin", type=float, default=MARGIN, help="with --play: the share of its peak past which a motor's time is counted")
     ap.add_argument("--ask", type=float, default=0.3, help="m/s the finished walk is asked for")
     ap.add_argument("--smoke", action="store_true", help="a few seconds of learning, to see that everything runs")
