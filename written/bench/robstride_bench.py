@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shared bench code for RobStride motors (RS03 knee, RS06 hip, RS00 arm).
-Version 5. Framing, safety checks, log. Each motor's file holds its numbers
+Version 6. Framing, safety checks, log. Each motor's file holds its numbers
 in a Spec and calls main(). The pretend motor for dry runs is in
 robstride_fake.py, which must sit in the same folder.
 v4: torque constant read (Spec.kt_param): only no reply or a refusal is
@@ -9,10 +9,19 @@ v5 (review of v4): a reply of nan or inf to that read now STOPS with the
 motor disabled, because it is a reply I do not understand. Only 0 stays
 unknown, because the manual's default column for it says 0. The pretend
 motor moved to its own file to give this one room.
+v6: the adapter must be named. The code spoke only the AT serial frames of
+RobStride's own adapter; the adapter on my order list is a CANable, which
+does not take them. --real now needs --adapter robstride-at, slcan or
+socketcan; the last two go through can_adapter.py and python-can. A dry
+run can go through the same path (--adapter slcan, no --real) so that
+code is tried too. Motor protocol, limits and checks unchanged.
 
-NEEDS: Python 3.8+; pyserial for a real motor. Adapter: RobStride USB to CAN
-(CH340), /dev/ttyUSB0 on Linux. DIP 1 OFF, DIP 2 ON (120 ohm). Supply and
-clamping: see the motor's own file.
+NEEDS: Python 3.8+. Adapter, one of:
+- robstride-at: RobStride USB to CAN (CH340), /dev/ttyUSB0 on Linux, DIP 1
+  OFF, DIP 2 ON (120 ohm). pyserial.
+- slcan or socketcan: a CANable; see can_adapter.py (python-can), which
+  must sit in the same folder.
+Supply and clamping: see the motor's own file.
 
 SOURCES: RobStride RS03, RS06, RS00 user manuals: 29-bit frames, 1 Mbps,
 bits 28-24 type, 15-8 host id or data, 7-0 motor id. Type 18 writes are lost
@@ -83,6 +92,7 @@ P_MECH_POS, P_CAN_TIMEOUT = 0x7019, 0x7028
 MODE_RESET, MODE_RUN = 0, 2
 FAULT_NAMES = {16: "undervoltage", 17: "overcurrent", 18: "overtemperature",
                19: "magnetic encoder", 20: "stall/overload", 21: "uncalibrated"}
+ADAPTERS = ("robstride-at", "slcan", "socketcan")
 
 
 class Stop(Exception):
@@ -372,8 +382,9 @@ def stop_and_disarm(m):
 def test(args, sp, port):
     bus = Bus(port)
     m = None
-    log("motor model %s. mode: %s" % (sp.name, "REAL motor on " + args.port
-                                     if args.real else "DRY RUN, pretend motor"))
+    log("motor model %s. mode: %s. adapter: %s"
+        % (sp.name, "REAL motor on " + args.port if args.real else "DRY RUN, pretend motor",
+           args.adapter or "pretend, AT frames"))
     log("limits: torque %.1f N m, speed %.2f rad/s, angle +-%.2f rad, current %.1f A, "
         "enable at %.0f..%.0f V, stop above %.0f V"
         % (sp.torque_limit, sp.speed_limit, sp.angle_limit, sp.current_limit,
@@ -396,7 +407,7 @@ def test(args, sp, port):
         log("wrote run_mode 0, limit_torque %.1f N m, limit_cur %.1f A"
             % (sp.torque_limit, fence))
         if not args.real:
-            log("dry run check: pretend limit_cur %r A" % port.limit_cur)
+            log("dry run check: pretend limit_cur %r A" % args.fake_motor.limit_cur)
         m.set_timeout(CAN_TIMEOUT_OFF)
 
         # ---- Move test ----
@@ -464,7 +475,8 @@ def test(args, sp, port):
             readings.append((tau, round(g)))
         log("torque test done (N m, g): %s" % readings)
         if not args.real:
-            log("dry run check: canTimeout at each enable %s" % port.timeout_at_enable)
+            log("dry run check: canTimeout at each enable %s"
+                % args.fake_motor.timeout_at_enable)
     finally:
         if m is not None:
             try:
@@ -481,7 +493,11 @@ def main(sp, log_prefix):
     global LOG
     p = argparse.ArgumentParser()
     p.add_argument("--real", action="store_true")
-    p.add_argument("--port", default="/dev/ttyUSB0")
+    # No default: AT bytes sent to a CANable, or slcan to RobStride's
+    # adapter, are garbage on the bus. The person running it must say which.
+    p.add_argument("--adapter", choices=ADAPTERS, default=None)
+    p.add_argument("--port", default=None,
+                   help="/dev/ttyUSB0 (robstride-at), /dev/ttyACM0 (slcan), can0 (socketcan)")
     p.add_argument("--lever", type=float, default=0.20, help="lever arm, m")
     p.add_argument("--log", default=None)
     p.add_argument("--fake-vbus", type=float, default=48.1)
@@ -489,20 +505,35 @@ def main(sp, log_prefix):
     p.add_argument("--fake-scale", type=float, default=1.0)  # dry run
     # dry run: a number (also nan, inf), or none, refuse, wrong
     p.add_argument("--fake-kt", default="0")
+    # dry run through can_adapter.py: none, error, std, short
+    p.add_argument("--fake-can", default="none")
     args = p.parse_args()
     name = args.log or time.strftime(log_prefix + "_%Y%m%d_%H%M%S.log")
     LOG = open(name, "a")
     log("log file %s" % name)
     try:
         if args.real:
-            import serial  # pyserial
-            # 921600 baud is from open projects, not from the maker.
-            port = serial.Serial(args.port, 921600, timeout=0.01)
+            if args.adapter is None or not args.port:
+                raise Stop("--real needs --adapter (%s) and --port. See the header "
+                           "of robstride_bench.py." % ", ".join(ADAPTERS))
+            if args.adapter == "robstride-at":
+                import serial  # pyserial
+                # 921600 baud is from open projects, not from the maker.
+                port = serial.Serial(args.port, 921600, timeout=0.01)
+            else:
+                from can_adapter import open_port
+                port = open_port(args.adapter, args.port)
         else:
             from robstride_fake import FakeMotor   # dry runs only
             k = args.fake_kt.lower()
             kt = None if k == "none" else k if k in ("refuse", "wrong") else float(k)
-            port = FakeMotor(sp, vbus=args.fake_vbus, stale=args.fake_stale, kt=kt)
+            args.fake_motor = FakeMotor(sp, vbus=args.fake_vbus,
+                                        stale=args.fake_stale, kt=kt)
+            port = args.fake_motor
+            if args.adapter in ("slcan", "socketcan"):
+                from can_adapter import stub_port
+                f = None if args.fake_can == "none" else args.fake_can
+                port = stub_port(args.fake_motor, f)
         test(args, sp, port)
         log("RESULT: finished")
     except Stop as e:
