@@ -8,6 +8,8 @@
     python -m instar.walk written/sim/instar.xml --out out/arms --cap 0.4 --also waist,shoulder,elbow   # it drives those too
     python -m instar.walk written/sim/instar.xml --out out/arms --also waist,shoulder,elbow --touching hand+thigh,fore+thigh   # and those parts may meet while it learns
     python -m instar.walk written/sim/instar.xml --out out/swing --also waist,shoulder,elbow --steady waist --against shoulder_pitch+hip_pitch   # a little for a still waist and arms that swing against the legs
+    python -m instar.walk written/sim/instar.xml --out out/stops --ramped       # each try starts standing, walks, may change speed, and stops
+    python -m instar.walk written/sim/instar.xml --play out/stops/policy.json --profile 0:0,1:0,3:0.45,14:0.45,16:0,20:0   # the asked speed over time
 
 MJX runs thousands of copies of the body at once and PPO (Brax) learns from all of them. The policy sees
 what the body will be able to sense: how it is turning, which way is down, how far it has turned from
@@ -22,6 +24,13 @@ Each motor follows its target with a position hold and gives no more than the fi
 torque, falling in a straight line to nothing at the no-load speed written as user="..." on the motor.
 With --cap 0.6 the knee and ankle motors are held to that share of their peak, while it learns and when
 its walk is measured: a walk that still works then leaves the rest of the motor spare.
+
+It learns with one asked speed for each try, drawn once and kept. With --ramped the asked speed moves inside
+each try of 20 s instead: nothing for up to 1.5 s, then up to a speed drawn between nothing and the most, at
+5 to 10 s in half of the tries on to a second speed drawn the same way, and at 12 to 16 s back to nothing,
+where it stays. Each of those changes is a straight ramp at a rate drawn between 0.15 and 0.45 m/s a second.
+While the asked speed is nothing the clock wants both feet on the floor, so it is paid for standing and not
+for stepping on the spot. Nothing else it is paid for changes.
 
 While it learns only the soles touch the floor and the legs pass through each other; a penalty keeps the
 feet apart instead. --touching names more parts that may meet while it learns, as pairs: hand+thigh is each
@@ -52,6 +61,7 @@ PERIOD = 0.64               # seconds for a left step and a right step
 STANCE = 0.55               # the share of that each foot spends on the floor
 REACH = 0.5                 # rad a target may sit from the standing pose
 SPEEDS = (0.15, 0.45)       # m/s it is asked for while learning
+RAMPS = (0.15, 0.45)        # --ramped: m/s the asked speed gains or loses in a second
 LIFT = 0.05                 # m a swinging sole should clear
 DOWN = 0.006                # m: a sole this close to the floor is on it
 LEGS = ("hip_", "knee_", "ankle_")
@@ -174,7 +184,7 @@ def for_learning(mujoco, path, touching=()):
     return spec.compile()
 
 
-def environment(m, mo, pose, qpos0):
+def environment(m, mo, pose, qpos0, ramped=False):
     import jax
     import jax.numpy as jp
     from brax import math as bmath
@@ -188,6 +198,15 @@ def environment(m, mo, pose, qpos0):
 
     def facing(q):
         return jp.arctan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] * q[2] + q[3] * q[3]))  # turned from the way it is asked to walk, +x
+
+    def course(key):
+        """--ramped: what one try asks for. When it sets off, the first speed, when that may change, the second
+        speed, when it stops, and the rate of each of the three ramps."""
+        a, b, c, d, e, f, g = jax.random.split(key, 7)
+        first = jax.random.uniform(b, minval=0.0, maxval=SPEEDS[1])
+        second = jp.where(jax.random.uniform(d) < 0.5, jax.random.uniform(e, minval=0.0, maxval=SPEEDS[1]), first)
+        times = jp.stack([jax.random.uniform(a, minval=0.0, maxval=1.5), first, jax.random.uniform(c, minval=5.0, maxval=10.0), second, jax.random.uniform(f, minval=12.0, maxval=16.0)])
+        return jp.concatenate([times, jax.random.uniform(g, (3,), minval=RAMPS[0], maxval=RAMPS[1])])
 
     def sense(ps, last, clock, ask):
         down = bmath.rotate(jp.array([0.0, 0.0, -1.0]), bmath.quat_inv(ps.qpos[3:7]))
@@ -210,7 +229,8 @@ def environment(m, mo, pose, qpos0):
             ps = self.pipeline_init(q, jp.zeros(self.sys.qd_size()))
             info = {
                 "rng": rng, "t": jp.zeros(()), "last": jp.zeros(legs),
-                "clock": jax.random.uniform(b), "ask": jax.random.uniform(c, minval=SPEEDS[0], maxval=SPEEDS[1]),
+                "clock": jax.random.uniform(b), "ask": jp.zeros(()) if ramped else jax.random.uniform(c, minval=SPEEDS[0], maxval=SPEEDS[1]),
+                **({"plan": course(c)} if ramped else {}),
                 "stiff": jax.random.uniform(e, minval=0.85, maxval=1.15),  # the hold is never exactly the hold it learned on
                 "soles": feet(jp, ps.geom_xpos[foot], ps.geom_xmat[foot], corners)[1],
             }
@@ -222,7 +242,12 @@ def environment(m, mo, pose, qpos0):
             info = state.info
             fresh = (info["steps"] if "steps" in info else info["t"]) == 0  # the wrapper puts a fallen body back on its feet without asking
             t, last = jp.where(fresh, 0.0, info["t"]), jp.where(fresh, 0.0, info["last"])
-            rng, k1, k2 = jax.random.split(info["rng"], 3)
+            if ramped:
+                rng, k1, k2, k3 = jax.random.split(info["rng"], 4)
+                plan, ask = jp.where(fresh, course(k3), info["plan"]), jp.where(fresh, 0.0, info["ask"])  # every try has its own
+            else:
+                rng, k1, k2 = jax.random.split(info["rng"], 3)
+                ask = info["ask"]
             ps = state.pipeline_state
             shove = jp.where(t % 200 == 199, 1.0, 0.0) * jax.random.uniform(k1, (2,), minval=-0.3, maxval=0.3)  # every four seconds
             ps = ps.replace(qvel=ps.qvel.at[:2].add(shove))
@@ -237,12 +262,14 @@ def environment(m, mo, pose, qpos0):
             inv = bmath.quat_inv(ps.qpos[3:7])
             v, w = bmath.rotate(ps.qvel[0:3], inv), ps.qvel[3:6]
             down = bmath.rotate(jp.array([0.0, 0.0, -1.0]), inv)
-            h, ask, turned, aside = ps.qpos[2], info["ask"], facing(ps.qpos[3:7]), ps.qpos[1] - start[1]
+            h, turned, aside = ps.qpos[2], facing(ps.qpos[3:7]), ps.qpos[1] - start[1]
             low, mid = feet(jp, ps.geom_xpos[foot], ps.geom_xmat[foot], corners)
             on = low < DOWN
             slid = jp.sum(jp.square((mid - jp.where(fresh, mid, info["soles"]))[:, :2] / step), axis=1)
             clock = (info["clock"] + t * step / PERIOD) % 1.0
             due = ((clock + jp.array([0.0, 0.5])) % 1.0) < STANCE  # which feet the clock wants on the floor
+            if ramped:
+                due = due | (ask <= 0.0)  # asked to stand: both
             apart = bmath.rotate(mid[0] - mid[1], inv)[1]
             bend = ps.qpos[J["q"]] - stand
             r = (
@@ -268,12 +295,18 @@ def environment(m, mo, pose, qpos0):
             sound = jp.all(jp.isfinite(ps.qpos)) & jp.all(jp.isfinite(ps.qvel)) & (jp.max(jp.abs(jp.nan_to_num(ps.qvel))) < 200.0)
             fell = (-down[2] < 0.8) | (h < 0.7 * h0) | jp.logical_not(sound)
             reward = jp.nan_to_num(jp.where(fell, -1.0, r * step), nan=-1.0, posinf=-1.0, neginf=-1.0)
+            if ramped:  # what it is asked for next: towards what the plan wants by then, no faster than the ramp it is on
+                s = (t + 1) * step
+                want = jp.where(s < plan[0], 0.0, jp.where(s < plan[2], plan[1], jp.where(s < plan[4], plan[3], 0.0)))
+                rate = jp.where(s < plan[2], plan[5], jp.where(s < plan[4], plan[6], plan[7])) * step
+                ask = ask + jp.clip(want - ask, -rate, rate)
+                info.update(plan=plan)
             seen = sense(ps, action, (info["clock"] + (t + 1) * step / PERIOD) % 1.0, ask)
             obs = {
                 "state": jp.nan_to_num(seen + 0.02 * jax.random.normal(k2, seen.shape)),
                 "privileged_state": jp.nan_to_num(jp.concatenate([seen, v, ps.qpos[1:3], on.astype(jp.float32)])),
             }
-            info.update(rng=rng, t=t + 1, last=action, soles=mid)
+            info.update(rng=rng, t=t + 1, last=action, soles=mid, ask=ask)
             state.metrics.update(speed=jp.nan_to_num(v[0]), turned=jp.nan_to_num(jp.abs(turned)), torque=jp.nan_to_num(jp.max(hardest)), **{"in step": jp.mean(on == due), "fell": fell.astype(jp.float32)})
             return state.replace(pipeline_state=ps, obs=obs, reward=reward, done=fell.astype(jp.float32))
 
@@ -302,13 +335,14 @@ def plain(x, nd=6):
     return int(x) if isinstance(x, (int, np.integer)) else x
 
 
-def save(out, params, mo, pose, qpos0, hidden, steps):
+def save(out, params, mo, pose, qpos0, hidden, steps, ramped=False):
     """policy.json: the network as plain numbers, with everything a walk needs beside it."""
     norm, policy, _ = params
     layers = [{"w": plain(np.asarray(policy["params"][f"hidden_{i}"]["kernel"]).tolist()), "b": plain(np.asarray(policy["params"][f"hidden_{i}"]["bias"]).tolist())} for i in range(len(hidden) + 1)]
     doc = {
         "format": "instar-walk/2", "made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "steps": int(steps),
-        "hz": round(1 / (FRAMES * DT)), "physics_dt": DT, "period_s": PERIOD, "stance": STANCE, "reach_rad": REACH, "speeds_mps": list(SPEEDS),
+        "hz": round(1 / (FRAMES * DT)), "physics_dt": DT, "period_s": PERIOD, "stance": STANCE, "reach_rad": REACH, "speeds_mps": [0.0, SPEEDS[1]] if ramped else list(SPEEDS),
+        **({"ramped_mps2": list(RAMPS)} if ramped else {}),
         "sees": SEEN, "answers": "tanh of the first half of the last layer, times reach_rad, added to the pose of the joints listed under legs: the leg joints, and any others it was given to drive",
         "joints": mo["names"], "legs": plain(mo["driven"].tolist()), "pose": plain(pose.tolist()), "start": plain(qpos0.tolist()),
         "kp": plain(mo["kp"].tolist()), "kd": plain(mo["kd"].tolist()), "limit_nm": plain(mo["limit"].tolist()),
@@ -328,10 +362,22 @@ def answer(doc, obs):
     return np.tanh(x[: len(doc["legs"])])
 
 
-def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN, ramp=0.0):
+def there_and_back(v, rate=0.225):
+    """A profile for play: stand for a second, up to v at this many m/s a second, walk, back down from 14 s, stand until 20 s."""
+    return [(0.0, 0.0), (1.0, 0.0), (round(1.0 + v / rate, 3), v), (14.0, v), (round(14.0 + v / rate, 3), 0.0), (20.0, 0.0)]
+
+
+def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN, ramp=0.0, profile=None):
     """Walks a saved policy on a file with plain MuJoCo and measures what happens. With cap under 1 the knee
     and ankle motors give no more than that share of their peak, whatever the walk was learned with. With ramp
-    the speed it is asked for rises from nothing in a straight line over that many seconds, then stays."""
+    the speed it is asked for rises from nothing in a straight line over that many seconds, then stays. With
+    profile, a list of (seconds, m/s), the asked speed follows straight lines between those points and the
+    walk lasts until the last of them."""
+    if profile:
+        when, what = [float(p[0]) for p in profile], [float(p[1]) for p in profile]
+        if when != sorted(when) or when[0] != 0 or min(what) < 0:
+            raise SystemExit("--profile: seconds:m/s points in order, the first at 0 s, no speed under 0")
+        ask, seconds = max(what), when[-1]
     mo = motors(m)
     if mo["names"] != doc["joints"]:
         raise SystemExit("this policy was learned on other motors than this file has")
@@ -349,6 +395,7 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
     used, spun, later, bent, sat = np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu)
     past, run, longest, ticks = np.zeros(m.nu), np.zeros(m.nu), np.zeros(m.nu), 0
     was_on, landings, heights, tilt, fell_at, touched = np.array([True, True]), [[], []], [], 0.0, None, {}
+    went, leaned, landed = [float(d.qpos[0])], [], []  # for a profile: where it was after each decision, how far it leaned, when a foot came down
     renderer, frames = None, []
     if gif:
         try:
@@ -363,7 +410,8 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
         down = rot.T @ np.array([0.0, 0.0, -1.0])
         turn = 2 * math.pi * ((k * step / doc["period_s"]) % 1.0)
         turned = [math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))] if faces else []
-        obs = np.concatenate([d.qvel[3:6], down, turned, [ask * min(1.0, k * step / ramp) if ramp > 0 else ask], [math.sin(turn)], [math.cos(turn)], d.qpos[mo["q"]] - pose, d.qvel[mo["v"]] * 0.05, last])
+        now = float(np.interp(k * step, when, what)) if profile else ask * min(1.0, k * step / ramp) if ramp > 0 else ask
+        obs = np.concatenate([d.qvel[3:6], down, turned, [now], [math.sin(turn)], [math.cos(turn)], d.qpos[mo["q"]] - pose, d.qvel[mo["v"]] * 0.05, last])
         h = (obs - mean) / (std + 1e-8)
         for i, (a, b) in enumerate(layers):
             h = h @ a + b
@@ -388,11 +436,14 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
         for f in range(2):
             if on[f] and not was_on[f]:
                 landings[f].append(float(d.geom_xpos[foot[f]][0]))
+                landed.append((k + 1) * step)
         was_on = on
         heights.append(float(d.qpos[2]))
         bent = np.maximum(bent, np.abs(d.qpos[mo["q"]] - pose))
         sat += d.qpos[mo["q"]] - pose
         tilt = max(tilt, math.degrees(math.acos(max(-1.0, min(1.0, -down[2])))))
+        went.append(float(d.qpos[0]))
+        leaned.append(math.degrees(math.acos(max(-1.0, min(1.0, -down[2])))))
         if renderer is not None and k % 2 == 0 and k * step < 12:
             renderer.update_scene(d, cam)
             frames.append(renderer.render().copy())
@@ -412,8 +463,15 @@ def play(mujoco, m, doc, ask=0.3, seconds=20.0, gif=None, cap=1.0, margin=MARGIN
                        "later": round(max(old["later"], float(later[i] / mo["peak"][i])), 3), "bent": round(max(old["bent"], math.degrees(float(bent[i]))), 1),
                        "past": round(max(old["past"], float(past[i] / max(1, ticks))), 3), "long": round(max(old["long"], float(longest[i] * DT)), 3)}
     held = [mo["limit"][i] / mo["peak"][i] for i, n in enumerate(mo["names"]) if n.startswith(CAPPED)]
+    stood = []  # for a profile: each stretch in which it was asked for no speed at all
+    for (t0, v0), (t1, v1) in zip(profile or [], (profile or [])[1:]):
+        if v0 == 0 and v1 == 0 and t0 < lasted:
+            i0, i1 = int(round(t0 / step)), min(int(round(t1 / step)), k + 1)
+            stood.append({"from_s": t0, "to_s": round(i1 * step, 2), "forward_m": round(went[i1] - went[i0], 3), "feet_came_down": sum(t0 < s <= t1 for s in landed),
+                          "last_came_down_at_s": max([round(s, 2) for s in landed if t0 < s <= t1], default=None), "most_tilt_deg": round(max(leaned[i0:i1], default=0.0), 1)})
     rep = {
-        "asked_mps": ask, **({"ramp_s": ramp} if ramp > 0 else {}), "seconds": round(lasted, 2), "fell_at_s": fell_at,
+        "asked_mps": ask, **({"ramp_s": ramp} if ramp > 0 else {}), **({"asked_at_s": [list(p) for p in profile], "asked_to_stand": stood} if profile else {}),
+        "seconds": round(lasted, 2), "fell_at_s": fell_at,
         "forward_m": round(float(d.qpos[0] - doc["start"][0]), 3), "sideways_m": round(float(d.qpos[1] - doc["start"][1]), 3),
         "speed_mps": round(float(d.qpos[0] - doc["start"][0]) / lasted, 3),
         "turned_deg": round(math.degrees(math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))), 1),
@@ -459,7 +517,9 @@ def learn(a, mujoco):
     print("speed limits: " + ", ".join(f"{p:g} N m to {w:.1f} rad/s" if np.isfinite(w) else f"{p:g} N m none" for p, w in limits), flush=True)
     if a.cap < 1:
         print(f"knees and ankles held to {a.cap:.0%} of their peak: " + ", ".join(f"{n} {l:g} N m" for n, l, p in zip(mo["names"], mo["limit"], mo["peak"]) if l < p and n.endswith("_l")), flush=True)
-    env = environment(m, mo, pose, qpos0)
+    if a.ramped:
+        print(f"the asked speed moves inside each try: from nothing to at most {SPEEDS[1]:g} m/s and back to nothing, at {RAMPS[0]:g} to {RAMPS[1]:g} m/s a second; asked for nothing, it is to stand", flush=True)
+    env = environment(m, mo, pose, qpos0, a.ramped)
     hidden = (256, 128, 128)
     if a.smoke:
         a.steps, a.envs = 20_000, 8
@@ -470,7 +530,7 @@ def learn(a, mujoco):
 
     def keep(steps, make_policy, params):
         kept.update(params=params, steps=steps)
-        save(out, params, mo, pose, qpos0, hidden, steps)
+        save(out, params, mo, pose, qpos0, hidden, steps, a.ramped)
 
     def progress(steps, metrics):
         n = max(1.0, float(metrics.get("eval/avg_episode_length", 1.0)))
@@ -494,15 +554,19 @@ def learn(a, mujoco):
         )
     except Enough:
         print(f"stopped at {a.minutes:g} minutes, keeping what it had learned by then")
-    doc = save(out, kept["params"], mo, pose, qpos0, hidden, kept["steps"])
+    doc = save(out, kept["params"], mo, pose, qpos0, hidden, kept["steps"], a.ramped)
     asked = sorted({SPEEDS[0], a.ask, SPEEDS[1]})
-    rep = {"walks": [play(mujoco, written, doc, ask=v, gif=out / "walk.gif" if v == a.ask else None) for v in asked]}
+    if a.ramped:  # measured the way it learned: from standing, up, along, down, standing. And asked at once beside it
+        rep = {"walks": [play(mujoco, written, doc, profile=there_and_back(v), gif=out / "walk.gif" if v == a.ask else None) for v in asked],
+               "asked_at_once": [play(mujoco, written, doc, ask=v) for v in asked]}
+    else:
+        rep = {"walks": [play(mujoco, written, doc, ask=v, gif=out / "walk.gif" if v == a.ask else None) for v in asked]}
     if a.cap > MARGIN:
         rep["held_to_margin"] = [play(mujoco, written, doc, ask=v, cap=MARGIN) for v in asked]
-    rep.update(learned_steps=int(kept["steps"]), copies=a.envs, met_while_learning=["soles+floor"] + touching,
+    rep.update(learned_steps=int(kept["steps"]), copies=a.envs, met_while_learning=["soles+floor"] + touching, ramped=bool(a.ramped),
                a_little_for={"near_its_pose": [mo["names"][i] for i in mo["steady"]], "against": [f"{mo['names'][i]}+{mo['names'][j]}" for i, j in zip(mo["one"], mo["other"])]}, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
     (out / "report.json").write_text(json.dumps(rep, indent=1))
-    for walk in rep["walks"] + rep.get("held_to_margin", []):
+    for walk in rep["walks"] + rep.get("asked_at_once", []) + rep.get("held_to_margin", []):
         print(json.dumps(walk))
 
 
@@ -522,6 +586,8 @@ def main():
     ap.add_argument("--margin", type=float, default=MARGIN, help="with --play: the share of its peak past which a motor's time is counted")
     ap.add_argument("--ask", type=float, default=0.3, help="m/s the finished walk is asked for")
     ap.add_argument("--ramp", type=float, default=0.0, help="with --play: seconds over which the asked speed rises from nothing, instead of being asked at once")
+    ap.add_argument("--ramped", action="store_true", help="while it learns, the asked speed starts at nothing in each try, rises, may change, and falls back to nothing, where it is to stand")
+    ap.add_argument("--profile", default="", help="with --play: the asked speed over time as seconds:m/s points, 0:0,1:0,3:0.45,14:0.45,16:0,20:0; straight lines between them, and the walk lasts until the last")
     ap.add_argument("--smoke", action="store_true", help="a few seconds of learning, to see that everything runs")
     ap.add_argument("--play", help="a policy.json: walk it on the model and print the measurements")
     a = ap.parse_args()
@@ -531,7 +597,8 @@ def main():
         raise SystemExit("pip install mujoco")
     if a.play:
         doc = json.loads(Path(a.play).read_text())
-        print(json.dumps(play(mujoco, mujoco.MjModel.from_xml_path(a.model), doc, ask=a.ask, gif=Path(a.out) / "walk.gif" if a.out != "out/walk" else None, cap=a.cap, margin=a.margin, ramp=a.ramp), indent=1))
+        print(json.dumps(play(mujoco, mujoco.MjModel.from_xml_path(a.model), doc, ask=a.ask, gif=Path(a.out) / "walk.gif" if a.out != "out/walk" else None, cap=a.cap, margin=a.margin, ramp=a.ramp,
+                              profile=[tuple(float(x) for x in p.split(":")) for p in a.profile.split(",") if p] or None), indent=1))
         return
     try:
         learn(a, mujoco)
