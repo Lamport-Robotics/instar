@@ -1,62 +1,54 @@
-"""Pin and spring test piece for my finger knuckles, version 7.
+"""Pin and spring test piece for my finger knuckles, version 8.
 
-Why: the finger and palm are drawn round a 3 mm hardened dowel (DIN 6325 m6),
-pressed into one part and running in the other. How big a printed hole must be
-for each fit in PAHT-CF is not on any page I have read; it depends on the
-printer, the nozzle and the orientation. So small bars are printed first and
-a pin is tried in every hole by hand before the fingers are printed.
+Why: how big a printed PAHT-CF hole must be for a press or a running fit on
+a hardened dowel is on no page I have read; it depends on the printer. So
+small bars are printed and a pin tried in every hole before the fingers.
 
-What changed from version 6: the tab plate follows forearm layout version 9
-and the review of version 6.
-- The tab is now 2.6 mm thick, with 1.0 mm of wall on the side the line
-  pushes and 0.8 mm toward the turning tube (forearm v9). On each tongue the
-  two sides are 1.0 and the tip is 0.8.
-- The pull is across the tongue, not toward the base. The plate stands in the
-  vise with its long edge upright and the tongues pointing sideways past the
-  end of the jaws, so a weight hung from the pin presses it down onto a free
-  1.0 mm side wall, as the line does in the forearm. The 0.8 mm tip is beside
-  the load. The back push at the far face goes on the other 1.0 mm side; in
-  the forearm the arm stands behind it, so this is harder than the forearm.
-- The loop's distance from the plate is fixed by a printed washer 0.8 mm
-  thick, so the line's middle sits 1.025 mm from the plate. In the forearm it
-  is 0.75 mm from the tab's face. The edge pressure is worked out by the rule
-  with the lever to the plate's middle, and the check asks that the test be
-  at least as hard as the forearm, not easier.
-- The holes are 1.45, 1.50 and 1.55 mm, so that if they print a little small
-  one is still not a press. The person at the bench measures each hole with
-  drill shanks before a pin goes in.
-- The dimples are 1.5 mm, checked against MARK_MIN like the pocket marks.
-- The weight is checked against the forearm's own pull on the pin, 0.1443 of
-  the 47.5 N stall pull, not a typed figure.
+What changed from version 7 (its review, 29 Dec):
+- The pin goes in as in the forearm: from the loaded face (the dimpled one,
+  where washer and line go), stepped end leading, until 1.75 mm stands out of
+  that face and 0.65 out of the back, so the 0.59 step is behind the plate
+  and full width runs through all 2.6 mm, as in the forearm. Version 7 left
+  the step inside the hole.
+- The vise jaws end 1.0 mm back from the base's edge, on the base, so the
+  washer's rim (0.33 to 0.38 mm over the base) is in air, not on a jaw.
+- The order of the pins is set, so no pin stands below the one being loaded
+  and in the way of the line: see the steps.
+- The load share is 0.1424, the pin at 36.25 as forearm v10 and wrist v16
+  have it, of the 47.5 N stall pull all three files now use.
+- The plate stands for the forearm only if the cradle is printed with the
+  tab's line face up, as this plate's loaded face is: a rule for forearm v11.
 
-Still open: the elongation at break of PAHT-CF is not on a page I have opened
-today, so the stretch at the hole's edge (printed below) is not set against
-it; the press itself is the test. How the forearm's cradle lies on the bed is
-in no file yet; the plate is printed flat, so the cradle must be printed with
-its tab flat too, or this plate does not stand for it. All three pockets share
-one slot width, 0.6 mm, which is the finger's and has not been printed either.
+Crown 0.23 and step 0.59 are the lengths the v7 review used; I have not read
+them on a maker's page, so they are open until the pins are measured.
+
+Still open: PAHT-CF's elongation at break (the press is the test); the one
+slot width, 0.6 mm, is the finger's and unprinted. Whether drill shanks
+in 0.05 mm steps are at the bench is not known.
 
 What the person at the bench reports back, per hole of the bars: does a pin go
 in by hand, with a vise, or not at all; does it turn freely, stiffly, or not.
 For each pocket: which slot the near leg went into, and whether the far leg,
-pushed by hand the way that winds the coil tighter, goes through 90 degrees
-without rubbing. "Tighter" is the way in which the turns close up and grip the
-pin more. Do not push past 90 degrees. Can the 1.5 mm marks be counted by eye.
+pushed by hand the way that closes the turns onto the pin, goes through 90
+degrees without rubbing. Not past 90. Can the 1.5 mm marks be counted by eye.
 
-For each tongue of the tab plate:
+For each tongue of the tab plate (tongue 1 has one dimple, 2 two, 3 three):
 1. Under a loupe, is the 0.8 mm tip wall closed all through its 2.6 mm.
 2. The largest drill shank (1.30, 1.35 ... 1.60 mm) that goes into the hole by
    hand, without turning. That is the hole as printed.
-3. Press a 1.5 x 5 mm DIN 6325 pin in, stepped end first, from the face
-   without dimples, until 2.4 mm stands out of the dimpled face, crowned end
-   out. By hand, with a vise, or not at all. After: is the tip or a side
-   cracked or bulged.
-4. Slide the washer onto the crowned end, against the plate. Stand the plate
-   in the vise by its base only, long edge upright, with the end of the jaws
-   at the base's edge, so the tongues stand out sideways in air. Tie a loop
-   of the 0.45 mm line round the pin against the washer and hang 700 g from
-   it, straight down, for one minute. One tongue at a time. Does the pin tilt,
+3. Press a 1.5 x 5 mm DIN 6325 pin in from the dimpled face, stepped end
+   first, until 1.75 mm stands out of the dimpled face (crowned end) and 0.65
+   out of the back (caliper depth rod). By hand, with a vise, or not at
+   all. After: is the tip or a side cracked or bulged.
+4. Slide the washer onto the crowned end, against the dimpled face. Stand the
+   plate in the vise by its base only, long edge upright, with the end of the
+   jaws 1.0 mm back from the base's edge, so the tongues and the washer stand
+   in air. Tie a loop of the 0.45 mm line round the pin against the washer
+   and hang 700 g from it, straight down, for one minute. Does the pin tilt,
    the hole open, or the lower side crack.
+Order, so that no pin stands below the loaded one: press pin 2 only, clamp
+with tongue 1 at the bottom, test tongue 2. Press pin 1, same way up, test
+tongue 1. Press pin 3, turn the plate so tongue 3 is at the bottom, test it.
 Nothing here is a measured fit.
 """
 
@@ -67,8 +59,7 @@ HAND_NOTE = (
     "helix puts it in the slot on the right. This is read off the solid at "
     "Lamport, not off a spring. Whether Gutekunst's L is the left-hand helix "
     "is still to be seen.")
-# The slots run from the bore toward the face opposite the marks, so with the
-# marks toward you the slots point away. Left = -x, right = +x, as in v4.
+# Slots point away from the marks. Left = -x, right = +x, as in v4.
 
 PIN_D = 3.0            # DIN 6325 m6 nominal
 PRESS_L = 2.0 + 2.0    # both cheeks of finger v5, where the pin is pressed
@@ -97,16 +88,21 @@ MARK_DEPTH = 0.8            # into the side face; wall to the pin bore stays
 MARK_Y = 7.0                # top edge of a pocket's marks, below the mouths
 GAP = 5.0                   # between bodies on the bed
 
-# Tab plate: the guide pin's tab from forearm layout v9, printed flat.
+# Tab plate: the guide pin's tab from forearm layout v10, printed flat,
+# loaded face (dimples, washer, line) up, as the cradle must be printed.
 TAB_PIN = 1.5               # DIN 6325 h6, 1.494..1.500 (as asked, 1.5 x 5)
 TAB_PIN_L = 5.0
-TAB_T = 2.6                 # forearm v9 tab thickness
-TAB_THIN = 0.8              # forearm v9 wall toward the tube: the tongue's tip
-TAB_THICK = 1.0             # forearm v9 loaded wall: each side of the tongue
+PIN_CROWN = 0.23            # crowned end, as the v7 review took it; open
+PIN_STEP = 0.59             # stepped end, as the v7 review took it; open
+PIN_FRONT = 1.75            # out of the loaded face; the rest out the back
+TAB_T = 2.6                 # forearm tab thickness
+TAB_THIN = 0.8              # wall toward the tube: the tongue's tip
+TAB_THICK = 1.0             # loaded wall: each side of the tongue
 LEAST_WALL = 0.8            # my rule for any printed wall
 TAB_HOLES = [1.45, 1.50, 1.55]  # one press, one line-on-line, one slide
 LINE_W = 0.42               # one extruded line of a 0.4 nozzle
 TAB_BASE = 8.0              # base, the only part in the vise
+JAW_BACK = 1.0              # jaws end this far back from the base's edge
 TAB_TONGUE_GAP = 5.5        # room for each tongue's three 1.5 mm dimples
 TAB_END = 3.0               # base past the end tongues, for their dimples
 TAB_MARK = 1.5              # dimples on the base naming the tongue, 1..3
@@ -114,9 +110,9 @@ TAB_MARK_DEPTH = 0.6        # leaves 2.0 of 2.6 under each
 TAB_MARK_GAP = 1.0          # between one tongue's dimples
 TAB_HANG_G = 700            # bench weight
 
-# The load, from forearm layout v9.
-T_STALL = 47.5              # outer thumb line at stall, N (wrist v14 figure)
-PIN_SHARE = 0.1443          # share of the pull on the guide pin at the bend
+# The load, from forearm layout v10 and wrist v16.
+T_STALL = 47.5              # outer thumb line at stall, N (all three files)
+PIN_SHARE = 0.1424          # share of the pull on the guide pin at 36.25
 FOREARM_LEVER = 0.75 + TAB_T / 2   # line 0.75 from the tab's face, to the middle
 LINE_D = 0.45               # the thicker of the two lines I may use
 WASHER_T = 0.8              # printed washer: sets the loop off the plate
@@ -182,6 +178,11 @@ def tongue_len(d):
     return TAB_THICK + d + TAB_THIN
 
 
+def hole_from_base(d):
+    """Hole centre's distance out from the base's edge."""
+    return TAB_THICK + d / 2
+
+
 def tab_xs():
     """Left edge of each tongue."""
     xs, x = [], TAB_END
@@ -221,6 +222,10 @@ def hang_n():
 
 def test_lever():
     return WASHER_T + LINE_D / 2 + TAB_T / 2
+
+
+def pin_back():
+    return TAB_PIN_L - PIN_FRONT - TAB_T
 
 
 def bodies():
@@ -276,14 +281,36 @@ def mark_xs(i):
     return [x0 + k * (MARK + MARK_GAP) for k in range(n)]
 
 
+def check_pin():
+    """The pin as pressed: full width through the plate, the loop on full
+    width, and the washer's rim clear of the jaws."""
+    bad = []
+    if pin_back() < PIN_STEP - 1e-9:
+        bad.append(f"pin's step {PIN_STEP} reaches into the plate "
+                   f"(only {pin_back():.2f} out the back)")
+    full_front = PIN_FRONT - PIN_CROWN
+    loop_top = WASHER_T + LINE_D
+    if full_front < loop_top + 0.2:
+        bad.append(f"full width ends {full_front:.2f} out, loop reaches "
+                   f"{loop_top:.2f}: under 0.2 past it")
+    for d in TAB_HOLES:
+        rim = WASHER_OD / 2 - hole_from_base(d)   # over the base, mm
+        if rim + 0.5 > JAW_BACK:
+            bad.append(f"washer rim {rim:.2f} over the base, jaws only "
+                       f"{JAW_BACK} back")
+    if TAB_BASE - JAW_BACK < 6.0:
+        bad.append("too little base left in the jaws")
+    return bad
+
+
 def check_tab():
     bad = []
     if TAB_THIN < LEAST_WALL or TAB_THIN < 2 * LINE_W - 0.05:
         bad.append(f"tab tip wall {TAB_THIN} under {LEAST_WALL} or two lines")
     if abs(TAB_THIN - 0.8) > 1e-9 or abs(TAB_THICK - 1.0) > 1e-9:
-        bad.append("tab walls are not forearm v9's 0.8 / 1.0")
+        bad.append("tab walls are not the forearm's 0.8 / 1.0")
     if abs(TAB_T - 2.6) > 1e-9:
-        bad.append("tab thickness is not forearm v9's 2.6")
+        bad.append("tab thickness is not the forearm's 2.6")
     if not (min(TAB_HOLES) < TAB_PIN < max(TAB_HOLES)):
         bad.append("tab holes do not bracket the pin both ways")
     if TAB_TONGUE_GAP < MIN_WALL:
@@ -313,13 +340,12 @@ def check_tab():
     if edge_pressure(hang_n(), test_lever())[0] < \
             edge_pressure(need_n(), FOREARM_LEVER)[0]:
         bad.append("test edge pressure under the forearm's")
-    # pin: 2.4 out of the dimpled face takes washer and line with room
-    out = TAB_PIN_L - TAB_T
-    if out < WASHER_T + LINE_D + 0.5:
-        bad.append(f"pin stands out {out:.2f}, too short for washer and loop")
+    if PIN_FRONT < WASHER_T + LINE_D + 0.5:
+        bad.append(f"pin stands out {PIN_FRONT:.2f}, too short for washer "
+                   "and loop")
     if WASHER_ID <= TAB_PIN or (WASHER_OD - WASHER_ID) / 2 < MIN_WALL:
         bad.append("washer hole or wall wrong")
-    return bad
+    return bad + check_pin()
 
 
 def check():
@@ -419,7 +445,8 @@ def bar(name, upright, y0):
 def tab_scad():
     """Base along x, tongues standing out toward +y, holes vertical."""
     y0 = tab_y0()
-    s = ["// tab plate: guide pin tab of forearm v9, printed flat, 2.6 mm",
+    s = ["// tab plate: guide pin tab of forearm v10, printed flat, 2.6 mm,",
+         "// loaded (dimpled) face up",
          f"translate([0,{y0},0]) difference() {{", "  union() {",
          f"    cube([{tab_len():.2f},{TAB_BASE},{TAB_T}]);"]
     for x, d in zip(tab_xs(), TAB_HOLES):
@@ -428,7 +455,7 @@ def tab_scad():
     s.append("  }")
     for i, (x, d) in enumerate(zip(tab_xs(), TAB_HOLES)):
         cx = x + tongue_w(d) / 2
-        cy = TAB_BASE + TAB_THICK + d / 2
+        cy = TAB_BASE + hole_from_base(d)
         s.append(f"  translate([{cx:.3f},{cy:.3f},-1]) "
                  f"cylinder(d={d},h={TAB_T + 2});")
         n = i + 1
@@ -449,7 +476,7 @@ def tab_scad():
 
 
 def scad():
-    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v7", "$fn=96;"]
+    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v8", "$fn=96;"]
     labels = {"bar A": "bar A: hole axis horizontal, printed flat",
               "bar B": "bar B: hole axis vertical, stands on a mouth face"}
     for name, upright, y0 in bar_places():
@@ -495,9 +522,15 @@ if __name__ == "__main__":
             i + 1, pocket_x(i), len(xs), MARK, xs[0], xs[-1] + MARK))
     for i, d in enumerate(TAB_HOLES):
         print("tab tongue %d: hole %.2f, tip %.1f, sides %.1f, %.1f thick, "
-              "%d marks of %.1f; stretch at edge if true %.1f %%" % (
+              "%d marks of %.1f; washer rim %.2f over base, jaws %.1f back; "
+              "stretch at edge if true %.1f %%" % (
                   i + 1, d, TAB_THIN, TAB_THICK, TAB_T, i + 1, TAB_MARK,
+                  WASHER_OD / 2 - hole_from_base(d), JAW_BACK,
                   max(0.0, (TAB_PIN - d) / d * 100)))
+    print("pin: %.2f out of the loaded face, %.2f out the back; step %.2f "
+          "behind the plate with %.2f to spare; full width to %.2f out, loop "
+          "to %.2f" % (PIN_FRONT, pin_back(), PIN_STEP, pin_back() - PIN_STEP,
+                       PIN_FRONT - PIN_CROWN, WASHER_T + LINE_D))
     fn, fb = edge_pressure(need_n(), FOREARM_LEVER)
     tn, tb = edge_pressure(hang_n(), test_lever())
     print("forearm: %.3f N on the pin, lever %.3f mm: %.1f / %.1f MPa "
