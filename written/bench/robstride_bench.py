@@ -1,39 +1,38 @@
 #!/usr/bin/env python3
 """Shared bench code for RobStride motors (RS03 knee, RS06 hip, RS00 arm).
-Version 6. Framing, safety checks, log. Each motor's file holds its numbers
-in a Spec and calls main(). The pretend motor for dry runs is in
-robstride_fake.py, which must sit in the same folder.
-v4: torque constant read (Spec.kt_param): only no reply or a refusal is
-soft; a real value outside kt_tol stops with the motor disabled.
-v5 (review of v4): a reply of nan or inf to that read now STOPS with the
-motor disabled, because it is a reply I do not understand. Only 0 stays
-unknown, because the manual's default column for it says 0. The pretend
-motor moved to its own file to give this one room.
-v6: the adapter must be named. The code spoke only the AT serial frames of
-RobStride's own adapter; the adapter on my order list is a CANable, which
-does not take them. --real now needs --adapter robstride-at, slcan or
-socketcan; the last two go through can_adapter.py and python-can. A dry
-run can go through the same path (--adapter slcan, no --real) so that
-code is tried too. Motor protocol, limits and checks unchanged.
+Version 7. Framing, safety checks, log. Each motor's file holds its numbers
+in a Spec and calls main(). Same folder: robstride_checks.py, and for dry
+runs robstride_fake.py v2; can_adapter.py for a CANable.
+v7 (review of v6): several torque constant indexes, raw bytes logged; any
+error ends with STOPPED and a traceback; --fake-can checked; run header;
+socketcan bit rate read and checked.
+TORQUE CONSTANT: each index in Spec.kt_param is read while disabled, bytes
+logged. A float in 0.01..100 within kt_tol lowers the fence; outside kt_tol
+it STOPS; nan or inf STOPS. 0, no reply, a refusal, or a float out of that
+range (a whole number read as a float is about 1e-45) keeps the 5 A fence
+meant for an unknown constant. No case loosens a limit.
 
-NEEDS: Python 3.8+. Adapter, one of:
-- robstride-at: RobStride USB to CAN (CH340), /dev/ttyUSB0 on Linux, DIP 1
-  OFF, DIP 2 ON (120 ohm). pyserial.
-- slcan or socketcan: a CANable; see can_adapter.py (python-can), which
-  must sit in the same folder.
-Supply and clamping: see the motor's own file.
+ADAPTER, named with --adapter: robstride-at (RobStride USB to CAN, CH340,
+/dev/ttyUSB0, DIP 1 OFF, DIP 2 ON, pyserial), slcan or socketcan (CANable,
+python-can). WIRING (canable.io): CAN H, CAN L and GND; adapter GND to the
+motor supply's minus. Every CANable has a switched 120 ohm. All unpowered,
+meter across CAN H and L: ~60 ohm both ends (good); ~120 one end only
+(switch the adapter's off and measure again to see which); far above 120,
+none. Ports: Linux /dev/ttyACM0 or can0; Mac /dev/cu.usbmodemXXXX (slcan).
 
 SOURCES: RobStride RS03, RS06, RS00 user manuals: 29-bit frames, 1 Mbps,
 bits 28-24 type, 15-8 host id or data, 7-0 motor id. Type 18 writes are lost
-at power off. MANUALS, to check the indexes below: github.com/RobStride/
-Product_Information, "Product Literature/CAN2.0/<model>", or the shop CDN.
-AT serial framing is from open projects (dawnmainak/Robstride_Control_Gui,
-Robocopmark/daedalus-hil-emulator), NOT the maker; anything unexpected stops.
+at power off. AT framing is from open projects (dawnmainak/
+Robstride_Control_Gui, Robocopmark/daedalus-hil-emulator), NOT the maker;
+anything unexpected stops.
 """
 import math
 import struct
 import sys
 import time
+import traceback
+
+VERSION = 7
 
 
 class SpecError(Exception):
@@ -50,7 +49,10 @@ class Spec:
 
     def __init__(self, **kw):
         self.kt_param = None   # no torque constant check unless the Spec asks
+        self.version = "?"
         self.__dict__.update(kw)
+        k = self.kt_param
+        self.kt_params = tuple(k) if isinstance(k, (tuple, list)) else ((k,) if k else ())
         _need(0 < self.torque_limit <= self.t_max, "torque limit outside manual range")
         _need(0 < self.speed_limit <= self.v_max, "speed limit outside manual range")
         _need(0 < self.kp_limit <= self.kp_max, "kp limit outside manual range")
@@ -63,7 +65,8 @@ class Spec:
               "a hold torque is above the torque limit")
         _need(list(self.hold_torques) == sorted(self.hold_torques),
               "hold torques must rise, so a bad scale reading stops before a higher one")
-        if self.kt_param:
+        if self.kt_params:
+            _need(len(set(self.kt_params)) == len(self.kt_params), "kt index twice")
             _need(self.kt_expected > 0, "kt_expected must be above 0")
             _need(0 < self.kt_tol < 0.5, "kt_tol must be between 0 and 0.5")
             _need(0 < self.current_limit_kt_ok <= self.current_limit,
@@ -81,6 +84,7 @@ VBUS_EVERY = 10          # read VBUS every 10 control steps (5 per second)
 CAN_TIMEOUT_COUNTS = 4000
 CAN_TIMEOUT_OFF = 0
 HOST_ID = 0xFD  # my choice; the manuals require no value.
+BITRATE = 1000000        # all three manuals
 # A wrong torque range is off by 60/36 = 1.67; friction and a kitchen scale
 # are not. 30 % plus 20 g stops it.
 SCALE_TOL = 0.30
@@ -93,6 +97,7 @@ MODE_RESET, MODE_RUN = 0, 2
 FAULT_NAMES = {16: "undervoltage", 17: "overcurrent", 18: "overtemperature",
                19: "magnetic encoder", 20: "stall/overload", 21: "uncalibrated"}
 ADAPTERS = ("robstride-at", "slcan", "socketcan")
+FAKE_CAN = ("none", "error", "std", "short")
 
 
 class Stop(Exception):
@@ -204,26 +209,31 @@ class Motor:
             raise Stop("motor reports fault: %s" % ", ".join(names))
         return s
 
-    def read_param(self, idx, fmt="<f"):
+    def read_raw(self, idx):
+        # The four value bytes of a type 17 reply, uninterpreted.
         self.bus.send(self._cid(T_READ), struct.pack("<HH", idx, 0))
         cid, d = self._expect(T_READ)
         if (cid >> 16) & 0xFF != 0:
             raise Refused("read of 0x%04X refused" % idx)
         if struct.unpack("<H", d[0:2])[0] != idx:
             raise Stop("read reply for wrong index")
-        return struct.unpack(fmt, d[4:4 + struct.calcsize(fmt)])[0]
+        return bytes(d[4:8])
 
-    def try_read_param(self, idx):
+    def read_param(self, idx, fmt="<f"):
+        raw = self.read_raw(idx)
+        return struct.unpack(fmt, raw[:struct.calcsize(fmt)])[0]
+
+    def try_read_raw(self, idx):
         # Only no reply or refusal gives None; wait, clear.
         self.bus.clear()
         try:
-            v = self.read_param(idx)
+            raw = self.read_raw(idx)
         except (NoReply, Refused) as e:
             log("read of 0x%04X not answered (%s): unknown" % (idx, e))
-            v = None
+            raw = None
         time.sleep(REPLY_TIMEOUT_S)
         self.bus.clear()
-        return v
+        return raw
 
     def write_param(self, idx, value, fmt="<f"):
         payload = struct.pack(fmt, value).ljust(4, b"\x00")
@@ -298,30 +308,6 @@ class Motor:
         return v
 
 
-def current_fence(m, sp):
-    # Motor disabled here. No reply, a refusal or 0 (the manual's default
-    # column) is unknown: the wider fence stays. nan, inf or a real value
-    # far off is a reply I do not understand: stop and report it.
-    if not sp.kt_param:
-        return sp.current_limit
-    kt = m.try_read_param(sp.kt_param)
-    if kt is None or kt == 0:
-        log("torque constant 0x%04X unknown (%r): current fence stays %.1f A"
-            % (sp.kt_param, kt, sp.current_limit))
-        return sp.current_limit
-    if not math.isfinite(kt):
-        raise Stop("torque constant 0x%04X reads %r, not a number I understand. "
-                   "Motor left disabled. Report this reading." % (sp.kt_param, kt))
-    off = kt / sp.kt_expected - 1.0
-    if abs(off) <= sp.kt_tol:
-        log("torque constant %.4f N m/A agrees with %.2f (%+.1f%%): fence %.1f A"
-            % (kt, sp.kt_expected, off * 100, sp.current_limit_kt_ok))
-        return sp.current_limit_kt_ok
-    raise Stop("torque constant %.4f N m/A is %+.1f%% from the manual's %.2f "
-               "(allowed +-%.1f%%). Motor left disabled. Report this reading."
-               % (kt, off * 100, sp.kt_expected, sp.kt_tol * 100))
-
-
 def confirm(question):
     try:
         ans = input(question + " Type yes to go on: ").strip().lower()
@@ -394,11 +380,15 @@ def test(args, sp, port):
     try:
         ids = scan(bus)
         if len(ids) != 1:
-            raise Stop("expected exactly one motor, found %s" % ids)
+            hint = (" With slcan, wiring, termination, bit rate and an unpowered "
+                    "motor all look like this: silence. Check them in that order."
+                    if not ids and args.adapter == "slcan" else "")
+            raise Stop("expected exactly one motor, found %s.%s" % (ids, hint))
         m = Motor(bus, ids[0], sp)
         log("stop (disabled): " + fmt(m.stop()))
         log("bus voltage %.2f V" % m.read_param(P_VBUS))
         log("mechanical position %.4f rad" % m.read_param(P_MECH_POS))
+        from robstride_checks import current_fence
         fence = current_fence(m, sp)
         # MIT mode and the motor's own limits, while disabled.
         m.write_param(P_RUN_MODE, 0, "<b")
@@ -497,25 +487,40 @@ def main(sp, log_prefix):
     # adapter, are garbage on the bus. The person running it must say which.
     p.add_argument("--adapter", choices=ADAPTERS, default=None)
     p.add_argument("--port", default=None,
-                   help="/dev/ttyUSB0 (robstride-at), /dev/ttyACM0 (slcan), can0 (socketcan)")
+                   help="/dev/ttyUSB0 (robstride-at), /dev/ttyACM0 or "
+                        "/dev/cu.usbmodemXXXX (slcan), can0 (socketcan)")
     p.add_argument("--lever", type=float, default=0.20, help="lever arm, m")
     p.add_argument("--log", default=None)
     p.add_argument("--fake-vbus", type=float, default=48.1)
     p.add_argument("--fake-stale", action="store_true")
-    p.add_argument("--fake-scale", type=float, default=1.0)  # dry run
-    # dry run: a number (also nan, inf), or none, refuse, wrong
+    p.add_argument("--fake-scale", type=float, default=1.0)
+    # Replies at the Spec's first and second torque constant index.
     p.add_argument("--fake-kt", default="0")
-    # dry run through can_adapter.py: none, error, std, short
-    p.add_argument("--fake-can", default="none")
+    p.add_argument("--fake-kt2", default="none")
+    p.add_argument("--fake-can", choices=FAKE_CAN, default="none")
     args = p.parse_args()
     name = args.log or time.strftime(log_prefix + "_%Y%m%d_%H%M%S.log")
     LOG = open(name, "a")
     log("log file %s" % name)
     try:
+        # Inside the try, so a missing file ends with a STOPPED line.
+        from robstride_checks import run_header, socketcan_bitrate, fake_kt
+        log(run_header(args, sp, VERSION))
+        if args.fake_can != "none" and args.adapter not in ("slcan", "socketcan"):
+            raise Stop("--fake-can needs --adapter slcan or socketcan; without it "
+                       "the fault would never be placed")
         if args.real:
             if args.adapter is None or not args.port:
                 raise Stop("--real needs --adapter (%s) and --port. See the header "
                            "of robstride_bench.py." % ", ".join(ADAPTERS))
+            if args.adapter == "socketcan":
+                br = socketcan_bitrate(args.port)
+                log("socketcan %s bit rate %s" % (args.port, br or "unknown (ip did not say)"))
+                if br is not None and br != BITRATE:
+                    raise Stop("%s is up at %d bit/s, the motor needs %d. Nothing was sent."
+                               % (args.port, br, BITRATE))
+            elif args.adapter == "slcan":
+                log("slcan bit rate set by can_adapter.py: %d" % BITRATE)
             if args.adapter == "robstride-at":
                 import serial  # pyserial
                 # 921600 baud is from open projects, not from the maker.
@@ -525,10 +530,9 @@ def main(sp, log_prefix):
                 port = open_port(args.adapter, args.port)
         else:
             from robstride_fake import FakeMotor   # dry runs only
-            k = args.fake_kt.lower()
-            kt = None if k == "none" else k if k in ("refuse", "wrong") else float(k)
-            args.fake_motor = FakeMotor(sp, vbus=args.fake_vbus,
-                                        stale=args.fake_stale, kt=kt)
+            kts = [fake_kt(args.fake_kt), fake_kt(args.fake_kt2)]
+            args.fake_motor = FakeMotor(sp, vbus=args.fake_vbus, stale=args.fake_stale,
+                                        kt=dict(zip(sp.kt_params, kts)))
             port = args.fake_motor
             if args.adapter in ("slcan", "socketcan"):
                 from can_adapter import stub_port
@@ -541,4 +545,12 @@ def main(sp, log_prefix):
         sys.exit(1)
     except KeyboardInterrupt:
         log("STOPPED: Ctrl-C")
+        sys.exit(1)
+    except Exception as e:
+        # test()'s finally has already tried to stop the motor if it was found.
+        log("STOPPED: unexpected %s: %s" % (type(e).__name__, e))
+        for line in traceback.format_exc().rstrip().splitlines():
+            log("  " + line)
+        log("If a motor was enabled and no 'motor stopped' line is above, "
+            "SWITCH OFF THE SUPPLY.")
         sys.exit(1)

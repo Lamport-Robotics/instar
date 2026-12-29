@@ -1,15 +1,17 @@
-"""Pretend RobStride motor for dry runs of robstride_bench.py. Version 1.
+"""Pretend RobStride motor for dry runs of robstride_bench.py. Version 2.
 
-Moved out of robstride_bench.py (its version 5) so the code that talks to
-a real motor keeps its comments and has room. Used only when --real is not
-given. It knows nothing the real motor does not tell us; it only answers
-in the same frame layout, so the whole program can be tried without
-hardware. A run against it shows that the program runs, nothing more.
+Used only when --real is not given. It knows nothing the real motor does
+not tell us; it only answers in the same frame layout, so the whole program
+can be tried without hardware. A run against it shows that the program
+runs, nothing more.
+v2: answers at every torque constant index the Spec names (bench v7), each
+with its own reply, and can put a whole number in the four bytes (int:N),
+as the other copy of a manual would have at that index.
 
 Dry run options it serves (see robstride_bench.main):
   stale: a late feedback frame arrives after stop and after a buffer clear.
-  kt: reply to the torque constant read. A number (also nan, inf), None for
-      no reply, 'refuse' for a refusal, 'wrong' for a reply of another type.
+  kt: {index: reply}. A reply is a number (also nan, inf), None for no
+      reply, 'refuse', 'wrong' for a reply of another type, or 'int:N'.
 """
 import struct
 import time
@@ -22,9 +24,9 @@ from robstride_bench import (at_decode, at_encode, f2u, u2f, HOST_ID,
 
 class FakeMotor:
 
-    def __init__(self, sp, motor_id=0x7F, vbus=48.1, stale=False, kt=0.0):
+    def __init__(self, sp, motor_id=0x7F, vbus=48.1, stale=False, kt=None):
         self.sp, self.id, self.vbus, self.stale = sp, motor_id, vbus, stale
-        self.kt = kt
+        self.kt = dict(kt or {})
         self.angle, self.vel, self.tau = 0.123, 0.0, 0.0
         self.enabled = False
         self.out = b""
@@ -33,6 +35,17 @@ class FakeMotor:
         self.timeout = 0
         self.timeout_at_enable = []
         self.limit_cur = None
+
+    def _value(self, idx):
+        # Four value bytes for a type 17 read that is answered.
+        if idx == P_CAN_TIMEOUT:
+            return struct.pack("<I", self.timeout)
+        if idx in self.kt:
+            k = self.kt[idx]
+            if isinstance(k, str) and k.startswith("int:"):
+                return struct.pack("<i", int(k[4:]))
+            return struct.pack("<f", k)
+        return struct.pack("<f", {P_VBUS: self.vbus, P_MECH_POS: self.angle}.get(idx, 0.0))
 
     def write(self, b):
         sp = self.sp
@@ -63,18 +76,13 @@ class FakeMotor:
             self._fb()
         elif typ == T_READ:
             idx = struct.unpack("<H", d[0:2])[0]
-            kt = idx == sp.kt_param
-            if kt and self.kt is None:
+            k = self.kt.get(idx, 0.0) if idx in self.kt else 0.0
+            if idx in self.kt and k is None:
                 return   # no answer
-            if kt and self.kt == "wrong":
+            if idx in self.kt and k == "wrong":
                 return self._fb()
-            st = 1 if kt and self.kt == "refuse" else 0
-            if idx == P_CAN_TIMEOUT:
-                val = struct.pack("<I", self.timeout)
-            else:
-                val = struct.pack("<f", 0.0 if st else
-                                  {P_VBUS: self.vbus, P_MECH_POS: self.angle,
-                                   sp.kt_param: self.kt}.get(idx, 0.0))
+            st = 1 if idx in self.kt and k == "refuse" else 0
+            val = struct.pack("<f", 0.0) if st else self._value(idx)
             self._reply((T_READ << 24) | (st << 16) | (self.id << 8) | HOST_ID,
                         d[0:4] + val)
         elif typ == T_WRITE:
