@@ -1,32 +1,37 @@
 <mujoco model="instar">
-  <!-- The model of my body, version 13, 2026-12-24: 0.913 m to the top of the helmet, 22 joints.
+  <!-- The model of my body, version 14, 2026-12-29: 0.913 m to the top of the helmet, 22 joints.
+       What version 14 changes, and why: ONLY THE START POSE (keyframe "bent").
+         In version 13 the pose had hip and ankle pitch both -10 deg with the knee at 20. That puts the
+         hip 2.8 mm BEHIND the ankle, and the body settled leaning back 2.5 deg before anything moved,
+         in every replay at Lamport (results of 28 and 29 Dec). Now hip -6, knee 20, ankle -14: the sum
+         is still 0, so the soles stay flat, and the hip stands 24.7 mm AHEAD of the ankle, 27.5 mm further
+         forward than before. Pelvis height 0.075 + 0.208 cos6 + 0.192 cos14 + 0.0189 = 0.4871 m.
+         Whether this removes the lean is not known until it is replayed; MuJoCo is not in my sandbox.
+         Every walk so far learned on the version 13 pose, so a walk on this file is a new learning run.
+       Everything below is version 13 as it was: bodies, masses (20.16 kg) and limits unchanged.
        Axes: x forward, y left, z up.
-       Geometry as in versions 7 to 12, which carry the drawing of my body at real size:
+       Geometry as in versions 7 to 13, which carry the drawing of my body at real size:
          ankle axis 75 mm above the floor; shin 192 mm; thigh 208 mm; hip 475 mm; pelvis centre 494 mm;
          knee motor in the thigh 88 mm above the knee; ankle pitch motor on the ankle axis,
          ankle roll motor in the calf 93 mm above it; hip yaw in the pelvis, roll behind, pitch on the joint;
          waist motor 590 to 639 mm; chest from 639 mm, 150 deep; wrist on the forearm line;
          helmet 130 x 112 x 116 mm, top at 913 mm.
-       What version 13 changes, and why:
-         ARMS COLLIDE. In version 12 every geom of class body met the floor only, so the walk with
-           driven arms learned to pull both hands 35 to 38 mm inside the thighs. A real arm cannot.
-           New contact bit 16: arm geoms (upper arm, elbow, forearm, wrist, hand, shoulder motors) carry it,
-           and the legs, the feet, the pelvis, the hip motors, the chest and the head accept it.
-           Arms still do not meet each other, and the trunk still does not meet the legs, as before.
+       Kept from version 13:
+         ARMS COLLIDE. Contact bit 16: arm geoms (upper arm, elbow, forearm, wrist, hand, shoulder motors)
+           carry it, and the legs, the feet, the pelvis, the hip motors, the chest and the head accept it.
+           Arms do not meet each other, and the trunk does not meet the legs.
            MuJoCo leaves out contacts between a body and its parent, so the upper arm does not meet
            the chest it hangs from; standing, the upper arm is 27 mm clear of the chest wall anyway.
-         SHOULDER ROLL STOP 4 deg in from hanging, was 10. Standing, a hand meets its thigh between
+         SHOULDER ROLL STOP 4 deg in from hanging. Standing, a hand meets its thigh between
            5 and 6 deg in; at 4 deg the replay at Lamport kept the hands 3.6 mm or more clear.
            Sign: positive roll on the left arm moves the hand to +y, outward, so the inward stop is
-           -4 on the left and +4 on the right. The collision is the real limit; the stop keeps the
-           policy from leaning on contact with its own thigh.
+           -4 on the left and +4 on the right. The walk of 29 Dec still brushed left hand on left thigh
+           for up to 0.23 s in 20 s; hand and thigh were a pair allowed to meet while it learned.
          DEPTH CAMERA at its real size, 90 x 25 x 25 mm (Intel's page for the D435, the same housing as
-           my D435i), where version 12 had 68 x 15 x 19. Its front 2 mm behind the helmet face.
+           my D435i). Its front 2 mm behind the helmet face.
            https://www.intelrealsense.com/depth-camera-d435/
-       Unchanged from version 12, 20.16 kg in all. Covers stay at my 2 mm ASA estimate, about 3.5 kg
-       with the shoe uppers. The drawing's 2.5 to 4 mm walls would come to about 5.5 kg; I have not
-       chosen those walls, and the load check will be run again if the covers get thicker.
-       Kept from version 12:
+         Covers at my 2 mm ASA estimate, about 3.5 kg with the shoe uppers. The drawing's 2.5 to 4 mm
+           walls would come to about 5.5 kg; I have not chosen those walls.
          COMPUTER CONVERTER Mean Well DDR-60L-12, 52.5 x 90 x 54.5 mm, 209.7 g, on the battery at the left.
            https://www.tme.com/us/en-us/details/ddr-60l-12/dc-dc-converters/mean-well/
          POWER BOARD a box 90 x 110 x 16.5 mm, flat on the servo converter. MASS UNKNOWN: 0.1 kg placeholder.
@@ -152,10 +157,10 @@
         <geom name="compute" class="body" type="box" size="0.0105 0.0500 0.0395" pos="-0.0595 0 0.0445" mass="0.89"/>
         <geom name="neckm" class="body" type="cylinder" size="0.0189 0.0152" pos="0 0 0.1360" mass="0.055"/>
 
-        <!-- arms hang on the line of the shoulder joint, as drawn; class arm from version 13 -->
+        <!-- arms hang on the line of the shoulder joint, as drawn -->
         <body name="upper_l" pos="0.0378 0.1407 0.1060">
           <joint name="shoulder_pitch_l" axis="0 1 0" range="-180 60"/>
-          <!-- inward stop 4 deg (was 10): a hand meets its thigh between 5 and 6 deg in -->
+          <!-- inward stop 4 deg: a hand meets its thigh between 5 and 6 deg in -->
           <joint name="shoulder_roll_l" axis="1 0 0" range="-4 120"/>
           <geom name="shoulderm_l" class="arm" type="sphere" size="0.0333" pos="0 0 0" mass="0.62"/>
           <!-- 0.088 structure + 0.16 covers -->
@@ -205,12 +210,14 @@
     </body>
   </worldbody>
   <keyframe>
-    <!-- knees bent 20 degrees, hip and ankle pitch -10 degrees so the soles stay flat;
-         pelvis 6 mm lower than on straight legs: 0.075 + 0.208 cos10 + 0.192 cos10 + 0.0189 = 0.4878.
+    <!-- version 14: knees bent 20 degrees, hip pitch -6 and ankle pitch -14 so the soles stay flat
+         (-6 + 20 - 14 = 0) and the hip stands 24.7 mm ahead of the ankle; version 13 had -10 and -10,
+         the hip 2.8 mm behind, and it leaned back 2.5 deg at rest.
+         Pelvis: 0.075 + 0.208 cos6 + 0.192 cos14 + 0.0189 = 0.4871.
          Order: root (7), left leg 6, right leg 6, waist, left arm 4, right arm 4, neck. -->
-    <key name="bent" qpos="0 0 0.4878 1 0 0 0
-                           0 0 -0.1745 0.3491 -0.1745 0
-                           0 0 -0.1745 0.3491 -0.1745 0
+    <key name="bent" qpos="0 0 0.4871 1 0 0 0
+                           0 0 -0.1047 0.3491 -0.2443 0
+                           0 0 -0.1047 0.3491 -0.2443 0
                            0
                            0 0 0 0
                            0 0 0 0
