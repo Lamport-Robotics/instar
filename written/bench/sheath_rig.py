@@ -1,41 +1,34 @@
 #!/usr/bin/env python3
 """Sheath friction rig: how much of a pull on a line gets through a bend.
 
-Why: my thumb lines run from forearm servos in PTFE sheaths, cross the
-wrist bare and turn across it in an S on two 90 degree idlers. Wrist layout
-v14 asks each idler to pass 90.4 % on the inner line and 92.3 % on the outer,
-which also rubs its guide pin and eyelet (taken there at mu 0.15; if the pin
-row here differs, the 92.3 must be worked again in the wrist file).
+Why: my thumb lines run in PTFE sheaths from forearm servos, cross the wrist
+bare and turn in an S on two 90 degree idlers. Wrist layout v14 asks each
+idler to pass 90.4 % (inner line) and, for the outer line that also rubs a
+guide pin, 91.0 / 92.3 / 93.7 % at pin mu 0.05 / 0.15 / 0.25. The outer line
+here comes from the pin row's own mu (top of its range).
 
-Version 6, after the v5 review: both wrist lines; the pulley asked and
-flagged unless a 694ZZ on its bare 11 mm ring; a share over 100 % not
-counted; readings logged as typed; every pin and pulley row closed; heavy
-weight 1900 to 2500 g; ranges carry the weight's step and a full zero
-error. AWS-SR-1 holds a steady figure (HOLD); whether it follows a changing
-pull is not in its manual, so a hand test comes first. H-110: kg or lb,
-no grams, Peak Hold must be off; typed in kg, its kg step asked.
+Version 7, after the v6 review: a share over 100 % is kept unless its whole
+range is; a typo is a reading over 15 % from its row's median. The small
+scale's test presses the weight; if its figure holds, HOLD is cleared before
+each reading. The pulley is asked as a size. Closing lines carry the flag.
+How long AWS-SR-1 takes to show HOLD is not in its manual.
 
-Needs: Python 3.8+, no packages, no motor, no power. Parts: Capricorn XS PTFE
-tube 1.9/4.0 mm; PowerPro Spectra 65 lb; a former of about 20 mm radius; a
-rigid smooth steel pin (3 to 6 mm); the idler (694ZZ if it can be had); a
-printed 90 degree template; scales AWS-SR-1 and AWS H-110; weights of about
-200 g, 300 g and 2 kg.
-SAFETY: the 2 kg weight hangs 2 to 5 cm above something soft; keep hands
-and feet from under it. A knot or a sharp pin edge can cut the line.
+Needs: Python 3.8+, no packages. PTFE tube 1.9/4.0; Spectra 65 lb; a former
+of ~20 mm radius; a smooth steel pin 3-6 mm; the idler (694ZZ); a printed 90
+degree template; scales AWS-SR-1 and H-110 (kg, Peak Hold off); weights of
+about 200 g, 300 g and 2 kg.
+SAFETY: the 2 kg weight hangs 2 to 5 cm over something soft; nothing under
+it. A knot or a sharp pin edge can cut the line.
 
-Rig: weight on the far end of the line, scale hook on the near end. Sheath
-rows wrap the sheath 0, 90 or 180 degrees round the former. Bare rows: the
-line straight, over the pin (90), over the pulley (90). The empty scale is
-zeroed held the way it will pull. LIFT: pull slowly so the weight rises;
-LOWER: let it down slowly; read while it moves.
-Capstan: F_lift = W exp(mu th) k, F_lower = W exp(-mu th) / k, so
-  mu = [ln(lift/lower) - same at the reference row] / (2 th)
-  bend only passes exp(-[ln(lift/lower) - reference] / 2)  (pulleys too)
-Rule, written before the test: if under 60 % arrives AS MEASURED (W/lift)
-through the sheath at 180 deg with the light weights, I try a spring tube.
-
-Dry run is the default: a pretend rig and scales. --real to type readings.
-Every line is also written to sheath_rig_<time>.log.
+Rig: weight on the far end, scale hook on the near end; the empty scale is
+zeroed held the way it pulls. LIFT: pull so the weight rises slowly; LOWER:
+let it down slowly; read while it moves.
+Capstan: lift = W exp(mu th) k, lower = W exp(-mu th) / k, so
+  mu = [ln(lift/lower) - reference row's] / (2 th); bend passes exp(-[..]/2)
+Rule set before the test: under 60 % arriving as measured (W/lift) through
+the sheath at 180 deg (light weights) -> try a spring tube.
+Dry run by default; --real to type readings. Log: sheath_rig_<time>.log
+Self test: python3 sheath_rig_test.py (same folder).
 """
 import argparse, math, random, sys, time
 
@@ -61,10 +54,15 @@ ROWS = [
     ("pin 90 H",   "pin",    90,  "bare 0 H", 5, "heavy"),
     ("pulley 90 H","pulley", 90,  "bare 0 H", 5, "heavy"),
 ]
+PIN_ROW = {"light": "pin 90", "heavy": "pin 90 H"}
 RULE_ROW = "sheath 180"
 RULE_SHARE = 0.60
-LINES = (("inner", 0.904), ("outer", 0.923))   # wrist_hollow.py v14, per idler
-DRAWN_PULLEY = ("694", 11.0)                   # 694ZZ, line on the bare 11 mm ring
+INNER_LINE = 0.904                             # wrist_hollow.py v14, per idler
+# Outer line against the guide pin's friction, from the wrist file's sum
+OUTER_BY_MU = ((0.05, 0.910), (0.15, 0.923), (0.25, 0.937))
+OUTER_FALLBACK_MU = 0.15                       # what the wrist file took
+DRAWN_OD = 11.0                                # 694ZZ, line on its bare ring
+TYPO_FRAC = 0.15        # a reading this far from its row's median: mistyped
 T90 = {2: 2.920, 3: 2.353, 4: 2.132, 5: 2.015, 6: 1.943}  # t, 90 % two-sided
 
 class Log:
@@ -92,29 +90,54 @@ def ask_yes(prompt):
             return s == "y"
         print("  y or n, please")
 
+def outer_line(mu):
+    """(line, inside the wrist file's span). Straight between its points,
+    carried on at the end slopes outside them."""
+    pts = OUTER_BY_MU
+    if mu <= pts[0][0]:
+        (a, la), (b, lb) = pts[0], pts[1]
+    elif mu >= pts[-1][0]:
+        (a, la), (b, lb) = pts[-2], pts[-1]
+    else:
+        for (a, la), (b, lb) in zip(pts, pts[1:]):
+            if a <= mu <= b:
+                break
+    line = la + (lb - la) * (mu - a) / (b - a)
+    return line, pts[0][0] <= mu <= pts[-1][0]
+
 class RealRig:
     def setup(self):
         d = ask_number("Line diameter by calipers, mm:", 0.05, 2.0)
         r = ask_number("Former radius to the sheath's middle, mm:", 5, 100)
         p = ask_number("Pin diameter, mm:", 1, 20)
         model = input("Pulley: maker and bearing number (e.g. 694ZZ): ").strip()
+        size = ask_yes("Is it a 694 size bearing: 4 mm bore, 11 mm outside, "
+                       "4 mm wide?")
         od = ask_number("Pulley diameter where the line runs, mm:", 2, 60)
         bare = ask_yes("Does the line run on the bearing's bare outer ring?")
-        return d, r, p, {"model": model, "od": od, "bare": bare}
+        return d, r, p, {"model": model, "is694": size, "od": od, "bare": bare}
     def scale_ok(self, name):
-        """(usable, step g, zero tolerance g)."""
+        """(mode, step g, zero tolerance g); mode 'follows', 'clear', or None."""
         input(f"Use the {name} scale now, press Enter")
+        self.clear = False
         if name == "AWS-SR-1":
             self.unit = 1.0
-            ok = ask_yes("Hang 200 g, wait for HOLD, pull up gently by "
-                         "hand. Did the figure follow?")
-            return ok, SCALES[name][1], SCALES[name][2]
+            st, tol = SCALES[name][1], SCALES[name][2]
+            if ask_yes("Hang 200 g and wait for HOLD. Then press the weight "
+                       "down gently with one finger, not touching the scale. "
+                       "Did the figure rise with your finger?"):
+                return "follows", st, tol
+            if ask_yes("Take the 200 g off the hook until HOLD goes out, hang "
+                       "it again. Did it show a new figure?"):
+                self.clear = True
+                return "clear", st, tol
+            return None, 0, 0
         self.unit = 1000.0              # the H-110 shows kg; grams = kg x 1000
         if not ask_yes("Is the H-110 set to kg, with Peak Hold OFF?"):
-            return False, 0, 0
+            return None, 0, 0
         st = ask_number("Smallest change the display shows, kg (e.g. 0.02):",
                         0.001, 0.1) * 1000
-        return True, st, st
+        return "follows", st, st
     def _g(self, prompt, top_g):
         u = "kg" if self.unit > 1 else "g"
         return ask_number(f"{prompt}, {u}:", -top_g / self.unit,
@@ -134,7 +157,9 @@ class RealRig:
     def weight(self, nominal):
         return self._g(f"Weight near {nominal} g, hanging straight down", self.top)
     def reading(self, kind, name, w, i):
-        input(f"  {name}, weight {w:.0f} g, {kind} #{i+1}: set up, press Enter")
+        c = (" Slacken the line until HOLD goes out first." if self.clear
+             else "")
+        input(f"  {name}, weight {w:.0f} g, {kind} #{i+1}:{c} set up, press Enter")
         return self._g("  scale while moving (overload: the scale's top)",
                        self.top)
 
@@ -143,19 +168,22 @@ class FakeRig:
     def __init__(self, mu=0.15, pin_mu=0.05, pulley_share=0.95, k=1.0,
                  hook_g=0.0, floor0=False, tare_err_g=0.0, scatter=0.01,
                  bad_zero_rows=(), seed=1, wfac=1.01, sr1_follows=True,
-                 pulley=None, typo=None):
+                 sr1_clears=True, pulley=None, typo=None):
         self.mu, self.pin_mu, self.ps, self.k = mu, pin_mu, pulley_share, k
         self.hook, self.floor0, self.err = hook_g, floor0, tare_err_g
         self.sc, self.bad, self.wfac = scatter, set(bad_zero_rows), wfac
-        self.follows = sr1_follows
-        self.pulley = pulley or {"model": "694ZZ", "od": 11.0, "bare": True}
+        self.follows, self.clears = sr1_follows, sr1_clears
+        self.pulley = pulley or {"model": "694ZZ", "is694": True, "od": 11.0,
+                                 "bare": True}
         self.typo = typo                # (row, kind, index, value typed)
         self.rng = random.Random(seed)
         self.tare = 0.0; self.dir_deg = 0; self.row = None
         self.use_scale("AWS-SR-1")
     def scale_ok(self, name):
-        ok = self.follows if name == "AWS-SR-1" else True
-        return ok, SCALES[name][1], SCALES[name][2]
+        st, tol = SCALES[name][1], SCALES[name][2]
+        if name != "AWS-SR-1" or self.follows:
+            return "follows", st, tol
+        return ("clear" if self.clears else None), st, tol
     def use_scale(self, name):
         self.top, self.step = SCALES[name][0], SCALES[name][1]
     def _hook_now(self):
@@ -193,6 +221,9 @@ def mean(xs): return sum(xs) / len(xs)
 def sd(xs):
     m = mean(xs)
     return math.sqrt(sum((x - m) ** 2 for x in xs) / (len(xs) - 1))
+def median(xs):
+    s = sorted(xs); n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
 
 def checked_zero(rig, where, tol, log):
     """True if the empty scale reads within tol of 0 after zeroing."""
@@ -218,21 +249,35 @@ def verdict(lo, hi, line):
     if hi < line: return "fails"
     return "not shown either way"
 
+def pin_mu_hi(results, set_name):
+    """Upper end of the pin's friction: this set's pin row, else the other's."""
+    for s in (set_name, "heavy" if set_name == "light" else "light"):
+        v = [x["mu_hi"] for k, x in results.items()
+             if k[0] == PIN_ROW[s] and x.get("mu_hi") is not None]
+        if v:
+            return max(v), PIN_ROW[s]
+    return None, None
+
 def run(rig, log, rows=ROWS, results=None):
     """results[(row, nominal)] fills as it goes; closing lines always run."""
     results = {} if results is None else results
     names = [r[0] for r in rows]
-    for name, _, _, ref, _, _ in rows:
+    for name, by, ang, ref, _, _ in rows:
         assert ref is None or names.index(ref) < names.index(name), name
+        assert by not in ("pin", "pulley") or ang == 90, name  # wrist idlers
     ws_all = {}
+    flag = {"pulley": ""}
     try:
         d, r, p, pul = rig.setup()
         log(f"line {d:.2f} mm; former radius {r:.1f} mm; pin {p:.1f} mm "
             "(recorded only: the sums do not use them)")
-        log(f"pulley: '{pul['model']}', line on {pul['od']:.2f} mm, "
+        log(f"pulley: '{pul['model']}', "
+            f"{'694 size' if pul['is694'] else 'NOT 694 size'}, line on "
+            f"{pul['od']:.2f} mm, "
             f"{'bare ring' if pul['bare'] else 'not the bare ring'}")
-        if (DRAWN_PULLEY[0] not in pul["model"] or not pul["bare"]
-                or abs(pul["od"] - DRAWN_PULLEY[1]) > 0.2):
+        if (not pul["is694"] or not pul["bare"]
+                or abs(pul["od"] - DRAWN_OD) > 0.2):
+            flag["pulley"] = " [NOT the wrist's part]"
             log("  NOT the part drawn in the wrist (694ZZ, line on the bare "
                 "11 mm ring): the pulley rows speak only for the part measured")
         lr_of = {}                    # (row, nominal) -> (ln lift/lower, var, df, zero term)
@@ -242,14 +287,16 @@ def run(rig, log, rows=ROWS, results=None):
             top, _, _, clip = SCALES[scale]
             if set_name not in done_sets:
                 rig.use_scale(scale)
-                ok, step, tol = rig.scale_ok(scale)
+                mode, step, tol = rig.scale_ok(scale)
                 ws = {}
-                if not ok:
-                    log(f"{scale} cannot read a moving pull as set: every "
-                        f"'{set_name}' row is skipped")
+                if mode is None:
+                    log(f"{scale} cannot read a moving pull as set, nor clear "
+                        f"its HOLD: every '{set_name}' row is skipped")
                 else:
                     log(f"{scale}: step {step:.0f} g, zero allowed within "
-                        f"{tol:.0f} g")
+                        f"{tol:.0f} g" + ("; figure follows the pull"
+                        if mode == "follows" else
+                        "; figure holds, HOLD cleared before every reading"))
                     rig.hang_scale()
                     if checked_zero(rig, f"hanging straight down ({scale})",
                                     tol, log):
@@ -287,9 +334,20 @@ def run(rig, log, rows=ROWS, results=None):
                 if max(lifts + lowers) >= clip:
                     log(f"  a reading at the scale's top ({clip} g or more): "
                         "may be clipped, no figure from this row")
+                    results[(name, nominal)] = {"why": "clipped"}
                     continue
                 if min(lifts + lowers) <= 0:
                     log("  a reading of zero or less: no figure from this row")
+                    results[(name, nominal)] = {"why": "zero reading"}
+                    continue
+                odd = [x for xs in (lifts, lowers) for x in xs
+                       if abs(x - median(xs)) > TYPO_FRAC * median(xs)]
+                if odd:
+                    log(f"  {', '.join(f'{x:.0f}' for x in odd)} g more than "
+                        f"{TYPO_FRAC*100:.0f} % from the row's middle: likely "
+                        "mistyped. Row not counted: do it again.")
+                    results[(name, nominal)] = {"why": "a reading far off, "
+                                                "not counted"}
                     continue
                 lr = math.log(fl / fd)
                 var = ln_ratio_var(lifts, lowers, step)
@@ -319,45 +377,59 @@ def run(rig, log, rows=ROWS, results=None):
                 extra = lr - rlr
                 half = T90[min(n - 1, rdf)] * math.sqrt(var + rvar) + zt + rzt
                 bend = math.exp(-extra / 2)
-                if bend > 1.0 or measured > 1.0:
-                    log(s + f"; bend only {bend*100:.1f} %: a share over 100 % "
-                        "cannot be. A reading was likely mistyped. Row not "
-                        "counted: do it again.")
-                    res["why"] = "share over 100 %, not counted"
-                    continue
                 b_lo, b_hi = math.exp(-(extra + half) / 2), math.exp(-(extra - half) / 2)
+                if b_lo > 1.0 or res["m_lo"] > 1.0:
+                    # Scatter alone can put a good bearing's figure over 100 %;
+                    # only a whole range over 100 % cannot be.
+                    log(s + f"; bend only {bend*100:.1f} % with its whole range "
+                        "over 100 %: that cannot be. Row not counted: do it again.")
+                    res["why"] = "whole range over 100 %, not counted"
+                    continue
                 res.update(bend=bend, b_lo=b_lo, b_hi=b_hi)
                 s += (f"; bend only passes {bend*100:.1f} % "
                       f"(90 %: {b_lo*100:.1f} to {b_hi*100:.1f})")
+                if bend > 1.0:
+                    s += " (over 100 % within its scatter: kept)"
                 if bend_by != "pulley":
                     th = math.radians(ang)
                     res["mu"] = extra / (2 * th)
+                    res["mu_hi"] = (extra + half) / (2 * th)
                     s += f", mu {res['mu']:.3f} +- {half / (2 * th):.3f} (90 %)"
-                    s += (f"; at {ang-10} / {ang+10} deg it would be "
-                          f"{extra/(2*math.radians(ang-10)):.3f} / "
-                          f"{extra/(2*math.radians(ang+10)):.3f}")
                 else:
                     s += " (a pulley: share only, at this angle and load)"
                 log(s)
                 if bend_by in ("pin", "pulley"):
-                    for lname, line in LINES:
-                        res[lname] = verdict(b_lo, b_hi, line)
-                        log(f"  against the wrist's {lname} line "
-                            f"{line*100:.1f} %: {res[lname]}")
-                    if bend_by == "pin":
-                        log("  wrist file took mu 0.15 on its guide pin; if "
-                            "this differs, rework 92.3 % there")
+                    mu_hi, src = pin_mu_hi(results, set_name)
+                    if mu_hi is None:
+                        mu_hi, src = OUTER_FALLBACK_MU, "none measured"
+                    outer, inside = outer_line(max(mu_hi, 0.0))
+                    res["outer_line"], res["outer_from"] = outer, (mu_hi, src)
+                    res["inner"] = verdict(b_lo, b_hi, INNER_LINE)
+                    res["outer"] = verdict(b_lo, b_hi, outer)
+                    log(f"  against the wrist's inner line {INNER_LINE*100:.1f} %: "
+                        f"{res['inner']}")
+                    log(f"  against the outer line {outer*100:.1f} % (pin mu up "
+                        f"to {mu_hi:.3f}, {src}): {res['outer']}")
+                    if src == "none measured":
+                        log("  no pin figure: outer line at the wrist file's "
+                            "own mu 0.15")
+                    elif not inside:
+                        log("  pin mu outside the wrist file's span 0.05 to "
+                            "0.25: rework the outer line there")
+                    if bend_by == "pin" and abs(outer - 0.923) > 0.003:
+                        log(f"  the wrist file holds 92.3 % at mu 0.15; this pin "
+                            f"asks {outer*100:.1f} %: rework it there")
     finally:
-        closing(results, ws_all, log)
+        closing(results, ws_all, log, flag["pulley"])
     return results
 
-def closing(results, ws_all, log):
+def closing(results, ws_all, log, pflag=""):
     log("--- closing lines ---")
     for nominal in SETS["light"][0]:
         s = results.get((RULE_ROW, nominal))
         wtxt = (f"{ws_all[('light', nominal)]:.0f} g"
                 if ("light", nominal) in ws_all else f"near {nominal} g")
-        if s:
+        if s and s.get("measured") is not None:
             v = "keep PTFE" if s["measured"] >= RULE_SHARE else "try a spring tube"
             log(f"W {wtxt}, {RULE_ROW}: {s['measured']*100:.1f} % arrives as "
                 f"measured; rule {RULE_SHARE*100:.0f} % on the measured share: {v}")
@@ -366,15 +438,18 @@ def closing(results, ws_all, log):
     for name, bend_by, _, _, _, set_name in ROWS:
         if bend_by not in ("pin", "pulley"):
             continue
+        f = pflag if bend_by == "pulley" else ""
         for nominal in SETS[set_name][0]:
             s = results.get((name, nominal))
             if s and s.get("bend") is not None:
-                log(f"{name} at {nominal} g: bend {s['bend']*100:.1f} % "
+                log(f"{name} at {nominal} g{f}: bend {s['bend']*100:.1f} % "
                     f"({s['b_lo']*100:.1f} to {s['b_hi']*100:.1f}), inner "
-                    f"{s['inner']}, outer {s['outer']}")
+                    f"{INNER_LINE*100:.1f} {s['inner']}, outer "
+                    f"{s['outer_line']*100:.1f} {s['outer']} (pin mu "
+                    f"{s['outer_from'][0]:.3f}, {s['outer_from'][1]})")
             else:
                 why = s.get("why", "") if s else ""
-                log(f"{name} at {nominal} g: no bend figure"
+                log(f"{name} at {nominal} g{f}: no bend figure"
                     + (f" ({why})" if why else ""))
     for name, *_ in ROWS:
         if not any(k[0] == name for k in results):
@@ -384,99 +459,14 @@ def avg(res, row, key):
     v = [x[key] for k, x in res.items() if k[0] == row and x.get(key) is not None]
     return mean(v) if v else None
 
-def selftest():
-    quiet = lambda *a: None
-    def grab(out): return lambda *a: out.append(" ".join(map(str, a)))
-    assert LINES == (("inner", 0.904), ("outer", 0.923))
-    for mu in (0.05, 0.15, 0.3):
-        res = run(FakeRig(mu, pin_mu=mu, seed=3), quiet)
-        assert abs(avg(res, "sheath 180", "mu") - mu) < 0.012, mu
-        assert abs(avg(res, "pin 90", "mu") - mu) < 0.015, mu
-        assert abs(avg(res, "pin 90 H", "mu") - mu) < 0.02, mu
-    res = run(FakeRig(0.100, k=1.03, seed=5), quiet)
-    for row in ("sheath 90", "sheath 180"):
-        assert abs(avg(res, row, "mu") - 0.100) < 0.01, row
-    assert abs(avg(res, "sheath 180", "bend") - math.exp(-0.1 * math.pi)) < 0.02
-    assert avg(res, "sheath 180", "measured") < avg(res, "sheath 180", "bend")
-    out = []
-    res = run(FakeRig(0.17, hook_g=25, floor0=True, seed=11), grab(out))
-    assert abs(avg(res, "sheath 180", "mu") - 0.17) < 0.012
-    assert any("try a spring tube" in s for s in out)
-    out = []
-    res = run(FakeRig(0.15, tare_err_g=5), grab(out))
-    assert res and all(k[1] == 2000 for k in res), list(res)
-    assert any("would not zero" in s for s in out)
-    out = []
-    res = run(FakeRig(0.15, bad_zero_rows={"sheath 180"}), grab(out))
-    assert ("sheath 180", 200) not in res
-    for row in ("sheath 90", "pin 90", "pulley 90", "pin 90 H"):
-        assert any(k[0] == row for k in res), row
-    assert any("sheath 180: no figure" in s for s in out)
-    class Ends(FakeRig):
-        def reading(self, kind, name, w, i):
-            if name == "pin 90" and kind == "lower" and i == 2: raise EOFError
-            return super().reading(kind, name, w, i)
-    out = []
-    try:
-        run(Ends(0.15), grab(out)); assert False
-    except EOFError:
-        pass
-    assert any("keep PTFE" in s for s in out)
-    assert any(s.startswith("  pin 90 W") and "lower #2" in s for s in out)
-    assert any(s.startswith("pin 90 at 200 g: no bend figure") for s in out)
-    out = []
-    run(FakeRig(pulley_share=0.904, scatter=0.03, seed=8), grab(out))
-    assert not any(s.startswith("pulley 90 at") and "inner clears" in s for s in out)
-    res = run(FakeRig(pulley_share=0.98, k=1.03, seed=4), quiet)
-    for key in (("pulley 90", 200), ("pulley 90 H", 2000)):
-        assert res[key]["inner"] == res[key]["outer"] == "clears", res[key]
-    assert avg(res, "pulley 90", "mu") is None
-    res = run(FakeRig(pulley_share=0.915, scatter=0.0, seed=2), quiet)
-    assert res[("pulley 90", 300)]["inner"] == "clears"
-    assert res[("pulley 90", 300)]["outer"] == "fails"
-    res = run(FakeRig(pulley_share=0.88, pin_mu=0.2, scatter=0.0, seed=6), quiet)
-    assert res[("pulley 90", 300)]["inner"] == "fails"
-    assert res[("pin 90", 300)]["inner"] == "fails"
-    res = run(FakeRig(0.45, seed=9), quiet)
-    assert ("sheath 180", 300) not in res and ("sheath 180", 200) in res
-    res = run(FakeRig(wfac=0.99), quiet)
-    assert ("pulley 90 H", 2000) in res
-    out = []
-    res = run(FakeRig(wfac=0.90), grab(out))
-    assert not any(k[1] == 2000 for k in res)
-    assert any("outside 1900 to 2500" in s for s in out)
-    res = run(FakeRig(bad_zero_rows={"pin 90 H"}), quiet)
-    assert ("pin 90 H", 2000) not in res and ("pulley 90 H", 2000) in res
-    out = []
-    res = run(FakeRig(typo=("pulley 90", "lift", 0, 120)), grab(out))
-    assert res[("pulley 90", 200)].get("bend") is None
-    assert any("cannot be" in s for s in out)
-    assert any("pulley 90 at 200 g: no bend figure (share over 100 %" in s
-               for s in out)
-    res = run(FakeRig(sr1_follows=False), quiet)
-    assert res and all(k[1] == 2000 for k in res)
-    out = []
-    run(FakeRig(pulley={"model": "MR85ZZ", "od": 8.0, "bare": True}), grab(out))
-    assert any("NOT the part drawn" in s for s in out)
-    out = []
-    run(FakeRig(), grab(out))
-    assert not any("NOT the part drawn" in s for s in out)
-    print("selftest passed")
-
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--real", action="store_true", help="type real readings")
-    ap.add_argument("--fake-mu", type=float, default=0.15)
-    ap.add_argument("--fake-pin-mu", type=float, default=0.05)
-    ap.add_argument("--fake-pulley", type=float, default=0.95)
-    ap.add_argument("--fake-k", type=float, default=1.03)
-    ap.add_argument("--fake-hook", type=float, default=20.0)
-    ap.add_argument("--fake-scatter", type=float, default=0.01)
-    ap.add_argument("--fake-floor0", action="store_true")
-    ap.add_argument("--selftest", action="store_true")
+    for f in ("--real", "--fake-floor0", "--fake-sr1-holds"):
+        ap.add_argument(f, action="store_true")
+    for f, v in (("mu", 0.15), ("pin-mu", 0.05), ("pulley", 0.95), ("k", 1.03),
+                 ("hook", 20.0), ("scatter", 0.01)):
+        ap.add_argument("--fake-" + f, type=float, default=v)
     a = ap.parse_args()
-    if a.selftest:
-        selftest(); sys.exit(0)
     log = Log()
     log("REAL readings" if a.real else
         f"DRY RUN, pretend mu {a.fake_mu}, pin {a.fake_pin_mu}, pulley "
@@ -485,7 +475,8 @@ if __name__ == "__main__":
     try:
         run(RealRig() if a.real else
             FakeRig(a.fake_mu, a.fake_pin_mu, a.fake_pulley, a.fake_k,
-                    a.fake_hook, a.fake_floor0, scatter=a.fake_scatter), log)
+                    a.fake_hook, a.fake_floor0, scatter=a.fake_scatter,
+                    sr1_follows=not a.fake_sr1_holds), log)
     except (KeyboardInterrupt, EOFError):
         log("stopped by the person at the rig; readings so far are above")
         sys.exit(1)
