@@ -1,16 +1,21 @@
 <mujoco model="instar">
-  <!-- The model of my body, version 14, 2026-12-29: 0.913 m to the top of the helmet, 22 joints.
-       What version 14 changes, and why: ONLY THE START POSE (keyframe "bent").
-         In version 13 the pose had hip and ankle pitch both -10 deg with the knee at 20. That puts the
-         hip 2.8 mm BEHIND the ankle, and the body settled leaning back 2.5 deg before anything moved,
-         in every replay at Lamport (results of 28 and 29 Dec). Now hip -6, knee 20, ankle -14: the sum
-         is still 0, so the soles stay flat, and the hip stands 24.7 mm AHEAD of the ankle, 27.5 mm further
-         forward than before. Pelvis height 0.075 + 0.208 cos6 + 0.192 cos14 + 0.0189 = 0.4871 m.
-         Whether this removes the lean is not known until it is replayed; MuJoCo is not in my sandbox.
+  <!-- The model of my body, version 15, 2026-12-29: 0.913 m to the top of the helmet, 22 joints.
+       What version 15 changes, and why: ONLY THE START POSE (keyframe "bent").
+         Version 14 (hip -6, knee 20, ankle -14) was held still at Lamport on 29 Dec and settled
+         leaning back 1.74 deg, past my 1.5 line. Version 13 (-10, 20, -10) settled 3.26 deg back.
+         The lean is the sag of the hold, mostly the knees: at 200 N m/rad each 1 N m held costs 0.29 deg.
+         In the same test other poses were held for 8 s. Hip -2, knee 20, ankle -18 settled 0.21 deg
+         back, 0.48 at most on the way, each ankle holding 2.89 N m and each knee 2.37 N m. That is the
+         pose I take: under 1 deg, and 2.89 N m is 13 % of the ankle's 22 N m peak, under my 40 % hold.
+         The sum is still 0, so the soles stay flat. The hip now stands 52.1 mm ahead of the ankle
+         (0.192 sin18 - 0.208 sin2), 27.4 mm further forward than version 14, with the toe 110 mm ahead.
+         Pelvis height 0.075 + 0.208 cos2 + 0.192 cos18 + 0.0189 = 0.4844 m.
+         Hip 0, ankle -20 settled 0.55 deg forward; hip -4, ankle -16 settled 0.97 back with 1.20 on
+         the way. Level is near hip -1.5, ankle -18.5; I keep whole degrees.
          Every walk so far learned on the version 13 pose, so a walk on this file is a new learning run.
        Everything below is version 13 as it was: bodies, masses (20.16 kg) and limits unchanged.
        Axes: x forward, y left, z up.
-       Geometry as in versions 7 to 13, which carry the drawing of my body at real size:
+       Geometry as in versions 7 to 14, which carry the drawing of my body at real size:
          ankle axis 75 mm above the floor; shin 192 mm; thigh 208 mm; hip 475 mm; pelvis centre 494 mm;
          knee motor in the thigh 88 mm above the knee; ankle pitch motor on the ankle axis,
          ankle roll motor in the calf 93 mm above it; hip yaw in the pelvis, roll behind, pitch on the joint;
@@ -210,14 +215,14 @@
     </body>
   </worldbody>
   <keyframe>
-    <!-- version 14: knees bent 20 degrees, hip pitch -6 and ankle pitch -14 so the soles stay flat
-         (-6 + 20 - 14 = 0) and the hip stands 24.7 mm ahead of the ankle; version 13 had -10 and -10,
-         the hip 2.8 mm behind, and it leaned back 2.5 deg at rest.
-         Pelvis: 0.075 + 0.208 cos6 + 0.192 cos14 + 0.0189 = 0.4871.
+    <!-- version 15: knees bent 20 degrees, hip pitch -2 and ankle pitch -18 so the soles stay flat
+         (-2 + 20 - 18 = 0) and the hip stands 52.1 mm ahead of the ankle. Held still at Lamport on
+         29 Dec this pose settled 0.21 deg back; version 14 (-6, -14) settled 1.74 back, version 13 3.26.
+         Pelvis: 0.075 + 0.208 cos2 + 0.192 cos18 + 0.0189 = 0.4844.
          Order: root (7), left leg 6, right leg 6, waist, left arm 4, right arm 4, neck. -->
-    <key name="bent" qpos="0 0 0.4871 1 0 0 0
-                           0 0 -0.1047 0.3491 -0.2443 0
-                           0 0 -0.1047 0.3491 -0.2443 0
+    <key name="bent" qpos="0 0 0.4844 1 0 0 0
+                           0 0 -0.0349 0.3491 -0.3142 0
+                           0 0 -0.0349 0.3491 -0.3142 0
                            0
                            0 0 0 0
                            0 0 0 0
