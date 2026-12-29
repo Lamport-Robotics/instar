@@ -36,6 +36,11 @@ for stepping on the spot. Nothing else it is paid for changes.
 15% at 5. --home, with --ramped, pays while the asked speed is nothing for the driven joints being at the
 pose it stands in: most at the pose, 37% when they are 0.1 rad from it on average.
 
+--gentle pays for targets that move little from one decision to the next: most when none moves, 37% of that
+when the one that moves furthest moves 0.1 rad, 2% at 0.2. --apart names pairs from --touching that are to
+stay off each other: the two still collide while it learns, and every decision that ends with a pair in
+contact costs it.
+
 While it learns only the soles touch the floor and the legs pass through each other; a penalty keeps the
 feet apart instead. --touching names more parts that may meet while it learns, as pairs: hand+thigh is each
 hand with the thigh on its own side, and whole names such as hand_l+shank_r pair across. Every pair costs
@@ -75,6 +80,8 @@ STEADY = (0.1, 0.01)        # --steady: what a joint at its pose earns, and the 
 AGAINST = (0.05, 0.05)      # --against: the same for a pair whose two angles from the pose add up to nothing
 LEVEL = (0.5, 0.004)        # --level: what a level trunk earns, and the squared sine of its lean at which that has fallen to 37%: 3.6 degrees
 HOME = (0.5, 0.01)          # --home: what it earns at its pose while asked for nothing, and the mean rad squared of the driven joints from the pose at which that has fallen to 37%
+GENTLE = (0.5, 0.01)        # --gentle: what it earns when no target moves between two decisions, and the square of the furthest move, rad, at which that has fallen to 37%: 0.1 rad
+APART = 1.0                 # --apart: what each named pair of parts costs in every decision that ends with the two in contact
 SEEN = "turning(3) down(3) turned from the way asked, rad(1) asked speed(1) step clock sin cos(2) joint angles from the pose(n) joint speeds*0.05(n) last answer(legs)"
 
 
@@ -190,7 +197,7 @@ def for_learning(mujoco, path, touching=()):
     return spec.compile()
 
 
-def environment(m, mo, pose, qpos0, ramped=False, level=False, home=False):
+def environment(m, mo, pose, qpos0, ramped=False, level=False, home=False, gentle=False, apart=()):
     import jax
     import jax.numpy as jp
     from brax import math as bmath
@@ -201,6 +208,7 @@ def environment(m, mo, pose, qpos0, ramped=False, level=False, home=False):
     foot, corners = (jp.array(x) for x in soles(m))
     stand, start, h0 = jp.array(pose), jp.array(qpos0), float(qpos0[2])
     legs, step = len(mo["driven"]), FRAMES * DT  # how many joints it answers for: the legs, and any --also added
+    off = jp.array(apart, dtype=jp.int32).reshape(-1, 2)  # --apart: the pairs of parts that are to stay off each other
 
     def facing(q):
         return jp.arctan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] * q[2] + q[3] * q[3]))  # turned from the way it is asked to walk, +x
@@ -302,6 +310,12 @@ def environment(m, mo, pose, qpos0, ramped=False, level=False, home=False):
                 r = r + LEVEL[0] * jp.exp(-(jp.square(down[0]) + jp.square(down[1])) / LEVEL[1])
             if home:   # --home: asked for nothing, the driven joints are back at the pose it stands in
                 r = r + HOME[0] * jp.where(ask <= 0.0, jp.exp(-jp.mean(jp.square(bend[J["driven"]])) / HOME[1]), 0.0)
+            if gentle:  # --gentle: no target jumps from the last decision to this one
+                r = r + GENTLE[0] * jp.exp(-jp.square(REACH * jp.max(jp.abs(action - last))) / GENTLE[1])
+            if off.shape[0]:  # --apart: each named pair that ends this decision in contact
+                cg = ps.contact.geom
+                met = ((cg[:, None, 0] == off[None, :, 0]) & (cg[:, None, 1] == off[None, :, 1])) | ((cg[:, None, 0] == off[None, :, 1]) & (cg[:, None, 1] == off[None, :, 0]))
+                r = r - APART * jp.sum(jp.any(met & (ps.contact.dist[:, None] < 0), axis=0))
             sound = jp.all(jp.isfinite(ps.qpos)) & jp.all(jp.isfinite(ps.qvel)) & (jp.max(jp.abs(jp.nan_to_num(ps.qvel))) < 200.0)
             fell = (-down[2] < 0.8) | (h < 0.7 * h0) | jp.logical_not(sound)
             reward = jp.nan_to_num(jp.where(fell, -1.0, r * step), nan=-1.0, posinf=-1.0, neginf=-1.0)
@@ -533,7 +547,17 @@ def learn(a, mujoco):
         print(f"it earns {LEVEL[0]:g} for a level trunk, 37% of that at {math.degrees(math.asin(math.sqrt(LEVEL[1]))):.1f} degrees of lean", flush=True)
     if a.home:
         print(f"asked for nothing, it earns {HOME[0]:g} for its driven joints at the pose it stands in, 37% of that at {math.sqrt(HOME[1]):g} rad from it on average", flush=True)
-    env = environment(m, mo, pose, qpos0, a.ramped, a.level, a.home)
+    if a.gentle:
+        print(f"it earns {GENTLE[0]:g} when no target moves between two decisions, 37% of that when the one that moves furthest moves {math.sqrt(GENTLE[1]):g} rad", flush=True)
+    apart, parts = [], {m.geom(g).name for g in range(m.ngeom)}
+    for pair in (p for p in a.apart.split(",") if p):
+        if pair not in touching:
+            raise SystemExit(f"--apart {pair}: name it under --touching as well, or the two pass through each other while it learns")
+        x, _, y = pair.partition("+")
+        apart += [(int(m.geom(one).id), int(m.geom(other).id)) for one, other in ([(x, y)] if {x, y} <= parts else [(x + side, y + side) for side in ("_l", "_r")])]
+    if apart:
+        print(f"these are to stay off each other, at a cost of {APART:g} for every decision that ends with a pair in contact: " + ", ".join(f"{m.geom(x).name}+{m.geom(y).name}" for x, y in apart), flush=True)
+    env = environment(m, mo, pose, qpos0, a.ramped, a.level, a.home, a.gentle, apart)
     hidden = (256, 128, 128)
     if a.smoke:
         a.steps, a.envs = 20_000, 8
@@ -577,9 +601,9 @@ def learn(a, mujoco):
         rep = {"walks": [play(mujoco, written, doc, ask=v, gif=out / "walk.gif" if v == a.ask else None) for v in asked]}
     if a.cap > MARGIN:
         rep["held_to_margin"] = [play(mujoco, written, doc, ask=v, cap=MARGIN) for v in asked]
-    rep.update(learned_steps=int(kept["steps"]), copies=a.envs, met_while_learning=["soles+floor"] + touching, ramped=bool(a.ramped),
+    rep.update(learned_steps=int(kept["steps"]), copies=a.envs, met_while_learning=["soles+floor"] + touching, kept_apart=[f"{m.geom(x).name}+{m.geom(y).name}" for x, y in apart], ramped=bool(a.ramped),
                a_little_for={"near_its_pose": [mo["names"][i] for i in mo["steady"]], "against": [f"{mo['names'][i]}+{mo['names'][j]}" for i, j in zip(mo["one"], mo["other"])],
-                             **({"level_trunk": list(LEVEL)} if a.level else {}), **({"its_pose_when_asked_for_nothing": list(HOME)} if a.home else {})}, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
+                             **({"level_trunk": list(LEVEL)} if a.level else {}), **({"its_pose_when_asked_for_nothing": list(HOME)} if a.home else {}), **({"targets_that_move_little": list(GENTLE)} if a.gentle else {})}, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
     (out / "report.json").write_text(json.dumps(rep, indent=1))
     for walk in rep["walks"] + rep.get("asked_at_once", []) + rep.get("held_to_margin", []):
         print(json.dumps(walk))
@@ -604,6 +628,8 @@ def main():
     ap.add_argument("--ramped", action="store_true", help="while it learns, the asked speed starts at nothing in each try, rises, may change, and falls back to nothing, where it is to stand")
     ap.add_argument("--level", action="store_true", help="while it learns, it earns for a trunk that leans neither forward nor sideways")
     ap.add_argument("--home", action="store_true", help="with --ramped: while the asked speed is nothing, it earns for its driven joints being at the pose it stands in")
+    ap.add_argument("--gentle", action="store_true", help="while it learns, it earns for targets that move little from one decision to the next")
+    ap.add_argument("--apart", default="", help="pairs from --touching that are to stay off each other while it learns, at a cost for every decision that ends with them in contact: hand+thigh")
     ap.add_argument("--profile", default="", help="with --play: the asked speed over time as seconds:m/s points, 0:0,1:0,3:0.45,14:0.45,16:0,20:0; straight lines between them, and the walk lasts until the last")
     ap.add_argument("--smoke", action="store_true", help="a few seconds of learning, to see that everything runs")
     ap.add_argument("--play", help="a policy.json: walk it on the model and print the measurements")
