@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
 """Shared bench code for RobStride motors (RS03 knee, RS06 hip, RS00 arm).
-Version 7. Framing, safety checks, log. Each motor's file holds its numbers
-in a Spec and calls main(). Same folder: robstride_checks.py, and for dry
-runs robstride_fake.py v2; can_adapter.py for a CANable.
-v7 (review of v6): several torque constant indexes, raw bytes logged; any
-error ends with STOPPED and a traceback; --fake-can checked; run header;
-socketcan bit rate read and checked.
-TORQUE CONSTANT: each index in Spec.kt_param is read while disabled, bytes
-logged. A float in 0.01..100 within kt_tol lowers the fence; outside kt_tol
-it STOPS; nan or inf STOPS. 0, no reply, a refusal, or a float out of that
-range (a whole number read as a float is about 1e-45) keeps the 5 A fence
-meant for an unknown constant. No case loosens a limit.
+Version 8. Framing, safety checks, log. Each motor's file holds its numbers
+in a Spec and calls main(). Same folder: robstride_checks.py v2, and for dry
+runs robstride_fake.py v3; can_adapter.py v2 for a CANable. The versions
+are read from the files and a mismatch stops the run before anything is sent.
+v8 (review of v7, 29 Dec): Ctrl-C while the stop is waiting for its reply
+no longer skips the closing lines: the stop is tried a second time, and if
+neither try is confirmed the log says SWITCH OFF THE SUPPLY. Tracebacks and
+the log name carry file names only, no folder paths. The slcan bit rate is
+the one can_adapter.py opens with, checked against this file's. socketcan
+must be reported UP and at 1 Mbps by ip, or the run stops unsent.
+TORQUE CONSTANT (robstride_checks.py): each index in Spec.kt_param is read
+while disabled, bytes logged. If one agrees within kt_tol the fence goes
+down. A whole number, 0, no reply or a refusal is no answer. If none agrees
+and a plausible float is far off, or one reads nan or inf, it STOPS. No case
+loosens a limit.
 
 ADAPTER, named with --adapter: robstride-at (RobStride USB to CAN, CH340,
 /dev/ttyUSB0, DIP 1 OFF, DIP 2 ON, pyserial), slcan or socketcan (CANable,
 python-can). WIRING (canable.io): CAN H, CAN L and GND; adapter GND to the
-motor supply's minus. Every CANable has a switched 120 ohm. All unpowered,
-meter across CAN H and L: ~60 ohm both ends (good); ~120 one end only
-(switch the adapter's off and measure again to see which); far above 120,
-none. Ports: Linux /dev/ttyACM0 or can0; Mac /dev/cu.usbmodemXXXX (slcan).
+motor supply's minus. TERMINATION: see the motor file's header. Ports: Linux
+/dev/ttyACM0 or can0; Mac /dev/cu.usbmodemXXXX (slcan).
 
 SOURCES: RobStride RS03, RS06, RS00 user manuals: 29-bit frames, 1 Mbps,
 bits 28-24 type, 15-8 host id or data, 7-0 motor id. Type 18 writes are lost
@@ -27,12 +29,13 @@ Robstride_Control_Gui, Robocopmark/daedalus-hil-emulator), NOT the maker;
 anything unexpected stops.
 """
 import math
+import os
 import struct
 import sys
 import time
 import traceback
 
-VERSION = 7
+VERSION = 8
 
 
 class SpecError(Exception):
@@ -67,6 +70,7 @@ class Spec:
               "hold torques must rise, so a bad scale reading stops before a higher one")
         if self.kt_params:
             _need(len(set(self.kt_params)) == len(self.kt_params), "kt index twice")
+            _need(all(0 <= i <= 0xFFFF for i in self.kt_params), "kt index above 0xFFFF")
             _need(self.kt_expected > 0, "kt_expected must be above 0")
             _need(0 < self.kt_tol < 0.5, "kt_tol must be between 0 and 0.5")
             _need(0 < self.current_limit_kt_ok <= self.current_limit,
@@ -98,6 +102,7 @@ FAULT_NAMES = {16: "undervoltage", 17: "overcurrent", 18: "overtemperature",
                19: "magnetic encoder", 20: "stall/overload", 21: "uncalibrated"}
 ADAPTERS = ("robstride-at", "slcan", "socketcan")
 FAKE_CAN = ("none", "error", "std", "short")
+SWITCH_OFF = "SWITCH OFF THE SUPPLY."
 
 
 class Stop(Exception):
@@ -365,6 +370,24 @@ def stop_and_disarm(m):
     return s
 
 
+def final_stop(m):
+    # Two tries. BaseException, so a Ctrl-C landing while the stop waits for
+    # its reply does not skip the closing line or the second try. Returns
+    # True if a Ctrl-C was caught here, so the caller can still stop the run.
+    interrupted = False
+    for attempt in (1, 2):
+        try:
+            m.stop()
+            log("motor stopped and disabled (reported mode 0)")
+            m.set_timeout(CAN_TIMEOUT_OFF)
+            return interrupted
+        except BaseException as e:
+            interrupted |= isinstance(e, KeyboardInterrupt)
+            log("stop try %d not confirmed: %s %s" % (attempt, type(e).__name__, e))
+    log("could not confirm stop. " + SWITCH_OFF)
+    return interrupted
+
+
 def test(args, sp, port):
     bus = Bus(port)
     m = None
@@ -468,14 +491,20 @@ def test(args, sp, port):
             log("dry run check: canTimeout at each enable %s"
                 % args.fake_motor.timeout_at_enable)
     finally:
-        if m is not None:
-            try:
-                m.stop()
-                log("motor stopped and disabled (reported mode 0)")
-                m.set_timeout(CAN_TIMEOUT_OFF)
-            except Exception as e:
-                log("could not confirm stop: %s. SWITCH OFF THE SUPPLY." % e)
-        port.close()
+        interrupted = False
+        try:
+            if m is not None:
+                interrupted = final_stop(m)
+        finally:
+            port.close()
+        if interrupted:
+            raise KeyboardInterrupt
+
+
+def log_traceback():
+    # File names only: a folder path can hold the account name of the person.
+    for fs in traceback.extract_tb(sys.exc_info()[2]):
+        log("  File %s, line %d, in %s" % (os.path.basename(fs.filename), fs.lineno, fs.name))
 
 
 def main(sp, log_prefix):
@@ -501,11 +530,11 @@ def main(sp, log_prefix):
     args = p.parse_args()
     name = args.log or time.strftime(log_prefix + "_%Y%m%d_%H%M%S.log")
     LOG = open(name, "a")
-    log("log file %s" % name)
+    log("log file %s" % os.path.basename(name))
     try:
         # Inside the try, so a missing file ends with a STOPPED line.
-        from robstride_checks import run_header, socketcan_bitrate, fake_kt
-        log(run_header(args, sp, VERSION))
+        from robstride_checks import check_versions, adapter_checks, fake_kt
+        log(check_versions(args, sp, VERSION))
         if args.fake_can != "none" and args.adapter not in ("slcan", "socketcan"):
             raise Stop("--fake-can needs --adapter slcan or socketcan; without it "
                        "the fault would never be placed")
@@ -513,14 +542,7 @@ def main(sp, log_prefix):
             if args.adapter is None or not args.port:
                 raise Stop("--real needs --adapter (%s) and --port. See the header "
                            "of robstride_bench.py." % ", ".join(ADAPTERS))
-            if args.adapter == "socketcan":
-                br = socketcan_bitrate(args.port)
-                log("socketcan %s bit rate %s" % (args.port, br or "unknown (ip did not say)"))
-                if br is not None and br != BITRATE:
-                    raise Stop("%s is up at %d bit/s, the motor needs %d. Nothing was sent."
-                               % (args.port, br, BITRATE))
-            elif args.adapter == "slcan":
-                log("slcan bit rate set by can_adapter.py: %d" % BITRATE)
+            adapter_checks(args, BITRATE)
             if args.adapter == "robstride-at":
                 import serial  # pyserial
                 # 921600 baud is from open projects, not from the maker.
@@ -544,13 +566,12 @@ def main(sp, log_prefix):
         log("STOPPED: %s" % e)
         sys.exit(1)
     except KeyboardInterrupt:
-        log("STOPPED: Ctrl-C")
+        log("STOPPED: Ctrl-C. If a motor was enabled and no 'motor stopped' "
+            "line is above, " + SWITCH_OFF)
         sys.exit(1)
     except Exception as e:
         # test()'s finally has already tried to stop the motor if it was found.
         log("STOPPED: unexpected %s: %s" % (type(e).__name__, e))
-        for line in traceback.format_exc().rstrip().splitlines():
-            log("  " + line)
-        log("If a motor was enabled and no 'motor stopped' line is above, "
-            "SWITCH OFF THE SUPPLY.")
+        log_traceback()
+        log("If a motor was enabled and no 'motor stopped' line is above, " + SWITCH_OFF)
         sys.exit(1)

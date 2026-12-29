@@ -1,17 +1,18 @@
-"""Pretend RobStride motor for dry runs of robstride_bench.py. Version 2.
+"""Pretend RobStride motor for dry runs of robstride_bench.py. Version 3.
 
 Used only when --real is not given. It knows nothing the real motor does
 not tell us; it only answers in the same frame layout, so the whole program
 can be tried without hardware. A run against it shows that the program
 runs, nothing more.
-v2: answers at every torque constant index the Spec names (bench v7), each
-with its own reply, and can put a whole number in the four bytes (int:N),
-as the other copy of a manual would have at that index.
+v3: VERSION constant, read and checked by robstride_checks.py v2. i16:N
+puts a whole number in the first two value bytes with the upper two 0,
+beside int:N, which fills all four bytes with the sign. Which of the two a
+real motor sends for an int16 parameter is not known.
 
 Dry run options it serves (see robstride_bench.main):
   stale: a late feedback frame arrives after stop and after a buffer clear.
   kt: {index: reply}. A reply is a number (also nan, inf), None for no
-      reply, 'refuse', 'wrong' for a reply of another type, or 'int:N'.
+      reply, 'refuse', 'wrong' for a reply of another type, 'int:N' or 'i16:N'.
 """
 import struct
 import time
@@ -20,6 +21,8 @@ from robstride_bench import (at_decode, at_encode, f2u, u2f, HOST_ID,
                              T_GET_ID, T_CONTROL, T_FEEDBACK, T_ENABLE, T_STOP,
                              T_READ, T_WRITE, P_LIMIT_CUR, P_VBUS, P_MECH_POS,
                              P_CAN_TIMEOUT, MODE_RESET, MODE_RUN)
+
+VERSION = 3
 
 
 class FakeMotor:
@@ -44,6 +47,8 @@ class FakeMotor:
             k = self.kt[idx]
             if isinstance(k, str) and k.startswith("int:"):
                 return struct.pack("<i", int(k[4:]))
+            if isinstance(k, str) and k.startswith("i16:"):
+                return struct.pack("<h", int(k[4:])) + b"\x00\x00"
             return struct.pack("<f", k)
         return struct.pack("<f", {P_VBUS: self.vbus, P_MECH_POS: self.angle}.get(idx, 0.0))
 

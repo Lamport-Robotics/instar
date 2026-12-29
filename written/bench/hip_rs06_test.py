@@ -1,37 +1,45 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS06 hip motor. Version 7.
+"""First bench test of one RobStride RS06 hip motor. Version 8.
 
 Find the motor, read its state, check the bus voltage, enable with the CAN
 timeout armed, turn slowly +0.3 rad and back, hold three small torques
 against a lever on a scale, disable. Framing and safety checks are in
-robstride_bench.py (version 7 or later); this file holds only RS06 numbers.
+robstride_bench.py (version 8 or later); this file holds only RS06 numbers.
 
-VERSION 7 (review of v6, 29 Dec): the torque constant is read at BOTH
-indexes the two copies of the manual give: 0x303d (maker's copy, read
-28 Dec) and 0x3047 (reseller's copy, read 22 Dec). Each reply's four bytes
-are logged. Which one the firmware follows is known only when it answers.
-Within 10 % of 1.09 N m/A at either: fence 5 A -> 4 A. A whole number at
-the other index (it reads as a float near 1e-45) is logged as something
-else and no longer stops the test. A plausible float (0.01..100) outside
-10 %, or nan or inf, still STOPS with the motor disabled. 0, no reply or a
-refusal at both: 5 A stays. 3 N m needs 2.75 A, under either fence.
-Header: wiring with GND, the three meter readings, the Mac port name.
+VERSION 8 (review of v7, 29 Dec): the torque constant is read at both
+indexes the two copies of the manual give, 0x303d (maker's copy) and 0x3047
+(reseller's copy), and each reply's four bytes are logged. RULE: if either
+reads within 10 % of 1.09 N m/A, the fence goes 5 A -> 4 A, whatever the
+other holds; a far float at the other is logged as another parameter. A
+whole number at either (upper bytes 0000 or ffff, so -5 too) is another
+parameter. If neither agrees: a float in 0.01..100 that is far off, or nan
+or inf, STOPS with the motor disabled; 0, silence or a refusal keeps 5 A.
+3 N m needs 2.75 A, under either fence. The run stops before sending if a
+file beside it is not the version named below. Termination lines rewritten.
 
-NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v7,
-robstride_checks.py v1, robstride_fake.py v2 (dry runs), can_adapter.py
+NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v8,
+robstride_checks.py v2, robstride_fake.py v3 (dry runs), can_adapter.py v2
 (CANable). Adapter, one of (no default; wrong framing is garbage on the bus):
 - CANable, slcan firmware: --adapter slcan --port /dev/ttyACM0 (Linux) or
   /dev/cu.usbmodemXXXX (Mac). python-can and pyserial.
 - CANable, candleLight firmware, Linux: ip link set can0 up type can
   bitrate 1000000, then --adapter socketcan --port can0. python-can. The
-  run reads the bit rate and stops if it is not 1 Mbps.
+  run stops unsent unless ip reports can0 UP at 1000000.
 - RobStride's USB adapter: --adapter robstride-at --port /dev/ttyUSB0.
 WIRES: three, adapter to motor: CAN H, CAN L, and GND to the supply minus.
-TERMINATION, everything unpowered, meter across CAN H and CAN L:
-  about 60 ohm: both ends fitted, go on.
-  about 120 ohm: one end missing. Switch the CANable's terminator off and
-    measure again: open circuit means the motor has none; fit 120 ohm there.
-  far above 120: no end fitted; switch the CANable's on, fit one at the motor.
+TERMINATION, everything unpowered, meter across CAN H and CAN L. On the
+original CANable and the Pro the terminator is a jumper; on the 2.0 a
+switch (canable.io). Whether the RS06 has its own is not known.
+  about 60 ohm: both ends fitted. Go on.
+  about 120 ohm: one end. Move the CANable's terminator to its other
+    position and measure again:
+      open circuit: it was on and the motor has none. Put it back on and
+        fit 120 ohm across CAN H and L at the motor. Expect 60.
+      120 again: the move changed nothing. Check the jumper or switch
+        and the wiring before going on.
+      60: it was off and is now on. Go on.
+  far above 120: neither end. Put the CANable's on, fit 120 ohm at the
+    motor. Expect 60.
 - Supply: Mean Well LRS-150-48, fixed 48 V, 3.3 A. Fuse in the + lead,
   mains switch within reach, trim at factory. Manual: 48 V rated, 60 V most.
 - Clamping: motor bolted to the bench, rigid lever of known length on the
@@ -41,8 +49,9 @@ RUN
   python3 hip_rs06_test.py                        dry run (default)
   python3 hip_rs06_test.py --adapter slcan        dry run, CANable code
   python3 hip_rs06_test.py --fake-kt 1.09         agrees at 0x303d: 4 A
-  python3 hip_rs06_test.py --fake-kt int:5 --fake-kt2 1.09   agrees at 0x3047
-  python3 hip_rs06_test.py --fake-kt 0.98         far: stops
+  python3 hip_rs06_test.py --fake-kt int:-5 --fake-kt2 1.09   agrees at 0x3047
+  python3 hip_rs06_test.py --fake-kt 9.0 --fake-kt2 1.09      agrees: 4 A
+  python3 hip_rs06_test.py --fake-kt 0.98         none agrees, far: stops
   python3 hip_rs06_test.py --fake-kt nan          stops (also inf)
   python3 hip_rs06_test.py --fake-kt none         no reply (also refuse, wrong)
   Real:
@@ -60,13 +69,15 @@ EMF 7.6 Vrms/krpm gives sqrt(3) x 7.6 / 104.7 x 9 = 1.13 at the output, 4 %
 from 1.09, so 1.09 is at the output. 36 / 1.09 = 33 A, inside 57 A.
 OPEN: the manual's type 17 list holds only 0x70xx indexes; 0x303d or
 0x3047 may not be answered at all, which is why no reply is soft.
+OPEN: what the reseller's copy has at 0x303d was not read again.
 OPEN: feedback temperature scaling taken as the RS03's (value / 10 = C).
 """
 from robstride_bench import Spec, main
 
 RS06 = Spec(
     name="RS06",
-    version="7",
+    version="8",
+    bench_min=8,
     # Manual frame ranges. Different from the RS03 (speed 20, torque 60).
     a_max=12.57, v_max=50.0, t_max=36.0, kp_max=5000.0, kd_max=100.0,
     current_max=57.0,
