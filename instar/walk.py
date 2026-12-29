@@ -32,6 +32,10 @@ where it stays. Each of those changes is a straight ramp at a rate drawn between
 While the asked speed is nothing the clock wants both feet on the floor, so it is paid for standing and not
 for stepping on the spot. Nothing else it is paid for changes.
 
+--level pays for a level trunk, forward and sideways alike: most with no lean, 37% of that at 3.6 degrees and
+15% at 5. --home, with --ramped, pays while the asked speed is nothing for the driven joints being at the
+pose it stands in: most at the pose, 37% when they are 0.1 rad from it on average.
+
 While it learns only the soles touch the floor and the legs pass through each other; a penalty keeps the
 feet apart instead. --touching names more parts that may meet while it learns, as pairs: hand+thigh is each
 hand with the thigh on its own side, and whole names such as hand_l+shank_r pair across. Every pair costs
@@ -69,6 +73,8 @@ CAPPED = ("knee_", "ankle_")  # the motors --cap holds back
 MARGIN = 0.4                # the share of its peak a motor is meant to stay under; the measurements say how long it spent past it
 STEADY = (0.1, 0.01)        # --steady: what a joint at its pose earns, and the rad squared at which that has fallen to 37%
 AGAINST = (0.05, 0.05)      # --against: the same for a pair whose two angles from the pose add up to nothing
+LEVEL = (0.5, 0.004)        # --level: what a level trunk earns, and the squared sine of its lean at which that has fallen to 37%: 3.6 degrees
+HOME = (0.5, 0.01)          # --home: what it earns at its pose while asked for nothing, and the mean rad squared of the driven joints from the pose at which that has fallen to 37%
 SEEN = "turning(3) down(3) turned from the way asked, rad(1) asked speed(1) step clock sin cos(2) joint angles from the pose(n) joint speeds*0.05(n) last answer(legs)"
 
 
@@ -184,7 +190,7 @@ def for_learning(mujoco, path, touching=()):
     return spec.compile()
 
 
-def environment(m, mo, pose, qpos0, ramped=False):
+def environment(m, mo, pose, qpos0, ramped=False, level=False, home=False):
     import jax
     import jax.numpy as jp
     from brax import math as bmath
@@ -292,6 +298,10 @@ def environment(m, mo, pose, qpos0, ramped=False):
                 + STEADY[0] * jp.sum(jp.exp(-jp.square(bend[J["steady"]]) / STEADY[1]))                      # --steady: these stay near the pose
                 + AGAINST[0] * jp.sum(jp.exp(-jp.square(bend[J["one"]] + bend[J["other"]]) / AGAINST[1]))    # --against: these pairs move opposite ways
             )
+            if level:  # --level: the trunk leans neither forward nor sideways
+                r = r + LEVEL[0] * jp.exp(-(jp.square(down[0]) + jp.square(down[1])) / LEVEL[1])
+            if home:   # --home: asked for nothing, the driven joints are back at the pose it stands in
+                r = r + HOME[0] * jp.where(ask <= 0.0, jp.exp(-jp.mean(jp.square(bend[J["driven"]])) / HOME[1]), 0.0)
             sound = jp.all(jp.isfinite(ps.qpos)) & jp.all(jp.isfinite(ps.qvel)) & (jp.max(jp.abs(jp.nan_to_num(ps.qvel))) < 200.0)
             fell = (-down[2] < 0.8) | (h < 0.7 * h0) | jp.logical_not(sound)
             reward = jp.nan_to_num(jp.where(fell, -1.0, r * step), nan=-1.0, posinf=-1.0, neginf=-1.0)
@@ -519,7 +529,11 @@ def learn(a, mujoco):
         print(f"knees and ankles held to {a.cap:.0%} of their peak: " + ", ".join(f"{n} {l:g} N m" for n, l, p in zip(mo["names"], mo["limit"], mo["peak"]) if l < p and n.endswith("_l")), flush=True)
     if a.ramped:
         print(f"the asked speed moves inside each try: from nothing to at most {SPEEDS[1]:g} m/s and back to nothing, at {RAMPS[0]:g} to {RAMPS[1]:g} m/s a second; asked for nothing, it is to stand", flush=True)
-    env = environment(m, mo, pose, qpos0, a.ramped)
+    if a.level:
+        print(f"it earns {LEVEL[0]:g} for a level trunk, 37% of that at {math.degrees(math.asin(math.sqrt(LEVEL[1]))):.1f} degrees of lean", flush=True)
+    if a.home:
+        print(f"asked for nothing, it earns {HOME[0]:g} for its driven joints at the pose it stands in, 37% of that at {math.sqrt(HOME[1]):g} rad from it on average", flush=True)
+    env = environment(m, mo, pose, qpos0, a.ramped, a.level, a.home)
     hidden = (256, 128, 128)
     if a.smoke:
         a.steps, a.envs = 20_000, 8
@@ -564,7 +578,8 @@ def learn(a, mujoco):
     if a.cap > MARGIN:
         rep["held_to_margin"] = [play(mujoco, written, doc, ask=v, cap=MARGIN) for v in asked]
     rep.update(learned_steps=int(kept["steps"]), copies=a.envs, met_while_learning=["soles+floor"] + touching, ramped=bool(a.ramped),
-               a_little_for={"near_its_pose": [mo["names"][i] for i in mo["steady"]], "against": [f"{mo['names'][i]}+{mo['names'][j]}" for i, j in zip(mo["one"], mo["other"])]}, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
+               a_little_for={"near_its_pose": [mo["names"][i] for i in mo["steady"]], "against": [f"{mo['names'][i]}+{mo['names'][j]}" for i, j in zip(mo["one"], mo["other"])],
+                             **({"level_trunk": list(LEVEL)} if a.level else {}), **({"its_pose_when_asked_for_nothing": list(HOME)} if a.home else {})}, minutes=round((time.time() - began) / 60, 1), device=str(jax.devices()[0]), curve=curve)
     (out / "report.json").write_text(json.dumps(rep, indent=1))
     for walk in rep["walks"] + rep.get("asked_at_once", []) + rep.get("held_to_margin", []):
         print(json.dumps(walk))
@@ -587,6 +602,8 @@ def main():
     ap.add_argument("--ask", type=float, default=0.3, help="m/s the finished walk is asked for")
     ap.add_argument("--ramp", type=float, default=0.0, help="with --play: seconds over which the asked speed rises from nothing, instead of being asked at once")
     ap.add_argument("--ramped", action="store_true", help="while it learns, the asked speed starts at nothing in each try, rises, may change, and falls back to nothing, where it is to stand")
+    ap.add_argument("--level", action="store_true", help="while it learns, it earns for a trunk that leans neither forward nor sideways")
+    ap.add_argument("--home", action="store_true", help="with --ramped: while the asked speed is nothing, it earns for its driven joints being at the pose it stands in")
     ap.add_argument("--profile", default="", help="with --play: the asked speed over time as seconds:m/s points, 0:0,1:0,3:0.45,14:0.45,16:0,20:0; straight lines between them, and the walk lasts until the last")
     ap.add_argument("--smoke", action="store_true", help="a few seconds of learning, to see that everything runs")
     ap.add_argument("--play", help="a policy.json: walk it on the model and print the measurements")
@@ -600,6 +617,8 @@ def main():
         print(json.dumps(play(mujoco, mujoco.MjModel.from_xml_path(a.model), doc, ask=a.ask, gif=Path(a.out) / "walk.gif" if a.out != "out/walk" else None, cap=a.cap, margin=a.margin, ramp=a.ramp,
                               profile=[tuple(float(x) for x in p.split(":")) for p in a.profile.split(",") if p] or None), indent=1))
         return
+    if a.home and not a.ramped:
+        raise SystemExit("--home needs --ramped: without it the asked speed is never nothing")
     try:
         learn(a, mujoco)
     except ImportError as e:
