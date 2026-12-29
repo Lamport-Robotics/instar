@@ -1,22 +1,24 @@
-"""Torque constant check, file version check, adapter checks and run header
-for robstride_bench.py. Version 2. The only frames sent from here are the
-reads of the torque constant, with the motor disabled.
-v2 (review of v1, 29 Dec):
-- One index agreeing is enough. If one index agrees within kt_tol, a
-  plausible float far off at another index is logged as another parameter
-  and does not stop the test; the fence still goes DOWN, never up. Only if
-  no index agrees does a far plausible float stop the test.
-- A whole number is recognised from its bytes, not from its float value:
-  if the four bytes read as a signed 32-bit number between -32768 and
-  32767 (an int16, with the upper bytes 0000 or ffff), it is a whole number
-  and logged as another parameter. So -5 sent as fbffffff no longer reads
-  as nan and stops.
-- The versions of the files beside it are read from their VERSION constant
-  and the run stops if one is not the version this code was written with.
-- slcan: the bit rate can_adapter.py opens the bus with is compared with
-  the bench's. socketcan: ip must report the interface UP and at the
-  bench's bit rate; anything else, including no answer, stops before the
-  bus is opened.
+"""Torque constant check, motor limits written and read back, file version
+check, adapter checks and run header for robstride_bench.py. Version 3.
+Frames sent from here, all with the motor disabled: the reads of the
+torque constant, and the writes and reads of run_mode, limit_torque and
+limit_cur.
+v3 (review of v2, 29 Dec):
+- When one index agrees, NOTHING at the other index stops the test: a far
+  float, nan, inf or a whole number of any size is logged as another
+  parameter. The fence still only goes down. A reply of another type
+  still stops, because then replies and questions are out of step.
+- run_mode, limit_torque and limit_cur are read back after they are
+  written. A value that differs, no reply or a refusal STOPS before any
+  enable: the second fence counts only if the motor holds it.
+- Kept as it is, with its reason: the 10 % window. A parameter that holds
+  1.0 at one index passes for the constant. The cost is the 4 A fence in
+  place of 5 A and a stop given up; no limit is loosened. Narrower than
+  10 % and a real motor a little off its page would stop every run.
+- NEEDS stays an exact match: a newer pretend motor or adapter file can
+  change what a dry run shows, so it should be tried with this one first.
+v2: one index agreeing is enough; whole numbers known from their bytes;
+file versions checked; slcan rate compared; socketcan must be UP at 1 Mbps.
 """
 import json
 import math
@@ -24,11 +26,11 @@ import platform
 import struct
 import subprocess
 
-from robstride_bench import Stop, log
+from robstride_bench import Stop, log, P_RUN_MODE, P_LIMIT_TORQUE, P_LIMIT_CUR
 
-VERSION = 2
+VERSION = 3
 # The file versions this code was written and tried with.
-NEEDS = {"robstride_fake": 3, "can_adapter": 2}
+NEEDS = {"robstride_fake": 4, "can_adapter": 2}
 
 # A torque constant read as a float is taken as one only in this range.
 # 1.09 (RS06), the RS03's and RS00's are all well inside.
@@ -36,7 +38,7 @@ KT_PLAUSIBLE = (0.01, 100.0)
 
 
 def kt_reading(idx, raw, sp):
-    """Sort one reply: unknown, other, agree, far (value) or raise Stop."""
+    """Sort one reply: unknown, other, agree, far or odd (nan, inf)."""
     if raw is None:
         return "unknown", None
     f = struct.unpack("<f", raw)[0]
@@ -49,8 +51,7 @@ def kt_reading(idx, raw, sp):
         log("0x%04X holds a whole number (%d), not a torque constant" % (idx, i32))
         return "other", i32
     if not math.isfinite(f):
-        raise Stop("0x%04X reads %r (bytes %s), not a number I understand. "
-                   "Motor left disabled. Report this log." % (idx, f, raw.hex()))
+        return "odd", f            # also an int32 below -32768
     if not KT_PLAUSIBLE[0] <= abs(f) <= KT_PLAUSIBLE[1]:
         log("0x%04X holds something other than a torque constant here" % idx)
         return "other", f
@@ -73,21 +74,22 @@ def current_fence(m, sp):
         raws.append((idx, raw))
     got = [(idx,) + kt_reading(idx, raw, sp) for idx, raw in raws]
     agree = [g for g in got if g[1] == "agree"]
-    far = [g for g in got if g[1] == "far"]
+    bad = [g for g in got if g[1] in ("far", "odd")]
     if agree:
         idx, _, kt = agree[0]
-        for fidx, _, f in far:
-            # Rule: the index that agrees wins. The other copy of the manual
-            # names a different parameter there. Logged, and the fence still
-            # only goes down.
-            log("0x%04X reads %.4f, far from %.2f, but 0x%04X agrees: taken "
+        for fidx, _, f in bad:
+            # The index that agrees wins; the other copy of the manual names
+            # a different parameter there. The fence still only goes down.
+            log("0x%04X reads %r, far from %.2f, but 0x%04X agrees: taken "
                 "as another parameter at 0x%04X" % (fidx, f, sp.kt_expected, idx, fidx))
         log("torque constant at 0x%04X %.4f N m/A agrees with %.2f (%+.1f%%): fence %.1f A"
             % (idx, kt, sp.kt_expected, (kt / sp.kt_expected - 1) * 100,
                sp.current_limit_kt_ok))
         return sp.current_limit_kt_ok
-    if far:
-        idx, _, f = far[0]
+    for idx, kind, f in bad:
+        if kind == "odd":
+            raise Stop("0x%04X reads %r, not a number I understand, and no index "
+                       "agrees. Motor left disabled. Report this log." % (idx, f))
         raise Stop("0x%04X reads %.4f N m/A, %+.1f%% from the manual's %.2f "
                    "(allowed +-%.1f%%), and no index agrees. Motor left "
                    "disabled. Report this log."
@@ -96,6 +98,26 @@ def current_fence(m, sp):
     log("torque constant not found at %s: current fence stays %.1f A"
         % (", ".join("0x%04X" % i for i in sp.kt_params), sp.current_limit))
     return sp.current_limit
+
+
+def write_limits(m, sp, fence):
+    # MIT mode and the motor's own limits, while disabled, each read back.
+    # A type 18 write is answered with feedback, which says nothing of the
+    # value, so only the read back shows the motor took it.
+    for idx, name, val, fmt in ((P_RUN_MODE, "run_mode", 0, "<b"),
+                                (P_LIMIT_TORQUE, "limit_torque", sp.torque_limit, "<f"),
+                                (P_LIMIT_CUR, "limit_cur", fence, "<f")):
+        m.write_param(idx, val, fmt)
+        m.bus.clear()
+        try:
+            got = m.read_param(idx, fmt)
+        except Stop as e:
+            raise Stop("%s written, but its read back failed (%s). Motor left "
+                       "disabled. Report this log." % (name, e))
+        if (got != val) if fmt == "<b" else not (abs(got - val) <= 1e-4):
+            raise Stop("%s reads back %r, wrote %r. Motor left disabled. "
+                       "Report this log." % (name, got, val))
+        log("wrote and read back %s %r" % (name, got))
 
 
 def file_version(name):

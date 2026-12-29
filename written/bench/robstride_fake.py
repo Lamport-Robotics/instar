@@ -1,35 +1,43 @@
-"""Pretend RobStride motor for dry runs of robstride_bench.py. Version 3.
+"""Pretend RobStride motor for dry runs of robstride_bench.py. Version 4.
 
 Used only when --real is not given. It knows nothing the real motor does
 not tell us; it only answers in the same frame layout, so the whole program
 can be tried without hardware. A run against it shows that the program
 runs, nothing more.
-v3: VERSION constant, read and checked by robstride_checks.py v2. i16:N
-puts a whole number in the first two value bytes with the upper two 0,
-beside int:N, which fills all four bytes with the sign. Which of the two a
-real motor sends for an int16 parameter is not known.
+v4: keeps what is written to run_mode (one byte), limit_torque and
+limit_cur and gives it back when read, so the bench code's read back can
+be tried. keep=False makes it answer those writes and keep nothing, as the
+review of bench v8 tried. Whether a real motor answers a type 17 read of
+0x7005, 0x700B and 0x7018 is not known until one is on the bench.
+v3: VERSION constant. i16:N puts a whole number in the first two value
+bytes with the upper two 0, beside int:N, which fills all four bytes with
+the sign. Which of the two a real motor sends for an int16 is not known.
 
 Dry run options it serves (see robstride_bench.main):
   stale: a late feedback frame arrives after stop and after a buffer clear.
   kt: {index: reply}. A reply is a number (also nan, inf), None for no
       reply, 'refuse', 'wrong' for a reply of another type, 'int:N' or 'i16:N'.
+  keep: False to drop writes of run_mode, limit_torque and limit_cur.
 """
 import struct
 import time
 
 from robstride_bench import (at_decode, at_encode, f2u, u2f, HOST_ID,
                              T_GET_ID, T_CONTROL, T_FEEDBACK, T_ENABLE, T_STOP,
-                             T_READ, T_WRITE, P_LIMIT_CUR, P_VBUS, P_MECH_POS,
+                             T_READ, T_WRITE, P_RUN_MODE, P_LIMIT_TORQUE,
+                             P_LIMIT_CUR, P_VBUS, P_MECH_POS,
                              P_CAN_TIMEOUT, MODE_RESET, MODE_RUN)
 
-VERSION = 3
+VERSION = 4
+KEPT = (P_RUN_MODE, P_LIMIT_TORQUE, P_LIMIT_CUR)
 
 
 class FakeMotor:
 
-    def __init__(self, sp, motor_id=0x7F, vbus=48.1, stale=False, kt=None):
+    def __init__(self, sp, motor_id=0x7F, vbus=48.1, stale=False, kt=None, keep=True):
         self.sp, self.id, self.vbus, self.stale = sp, motor_id, vbus, stale
         self.kt = dict(kt or {})
+        self.keep = keep
         self.angle, self.vel, self.tau = 0.123, 0.0, 0.0
         self.enabled = False
         self.out = b""
@@ -38,11 +46,16 @@ class FakeMotor:
         self.timeout = 0
         self.timeout_at_enable = []
         self.limit_cur = None
+        # Values a power-up might hold, unlike the ones the test writes.
+        self.kept = {P_RUN_MODE: b"\x02\0\0\0", P_LIMIT_TORQUE: struct.pack("<f", 36.0),
+                     P_LIMIT_CUR: struct.pack("<f", 23.0)}
 
     def _value(self, idx):
         # Four value bytes for a type 17 read that is answered.
         if idx == P_CAN_TIMEOUT:
             return struct.pack("<I", self.timeout)
+        if idx in self.kept:
+            return self.kept[idx]
         if idx in self.kt:
             k = self.kt[idx]
             if isinstance(k, str) and k.startswith("int:"):
@@ -94,8 +107,10 @@ class FakeMotor:
             idx = struct.unpack("<H", d[0:2])[0]
             if idx == P_CAN_TIMEOUT:
                 self.timeout = struct.unpack("<I", d[4:8])[0]
-            elif idx == P_LIMIT_CUR:
-                self.limit_cur = struct.unpack("<f", d[4:8])[0]
+            elif idx in KEPT and self.keep:
+                self.kept[idx] = bytes(d[4:8])
+                if idx == P_LIMIT_CUR:
+                    self.limit_cur = struct.unpack("<f", d[4:8])[0]
             self._fb()
 
     def _step(self):

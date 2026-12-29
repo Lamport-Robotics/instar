@@ -1,26 +1,17 @@
 #!/usr/bin/env python3
 """Shared bench code for RobStride motors (RS03 knee, RS06 hip, RS00 arm).
-Version 8. Framing, safety checks, log. Each motor's file holds its numbers
-in a Spec and calls main(). Same folder: robstride_checks.py v2, and for dry
-runs robstride_fake.py v3; can_adapter.py v2 for a CANable. The versions
-are read from the files and a mismatch stops the run before anything is sent.
-v8 (review of v7, 29 Dec): Ctrl-C while the stop is waiting for its reply
-no longer skips the closing lines: the stop is tried a second time, and if
-neither try is confirmed the log says SWITCH OFF THE SUPPLY. Tracebacks and
-the log name carry file names only, no folder paths. The slcan bit rate is
-the one can_adapter.py opens with, checked against this file's. socketcan
-must be reported UP and at 1 Mbps by ip, or the run stops unsent.
-TORQUE CONSTANT (robstride_checks.py): each index in Spec.kt_param is read
-while disabled, bytes logged. If one agrees within kt_tol the fence goes
-down. A whole number, 0, no reply or a refusal is no answer. If none agrees
-and a plausible float is far off, or one reads nan or inf, it STOPS. No case
-loosens a limit.
+Version 9. Each motor's file holds its numbers in a Spec and calls main().
+Same folder: robstride_checks.py v3, robstride_fake.py v4 (dry runs),
+can_adapter.py v2 (CANable). A version mismatch stops the run unsent.
+v9: the stop frame goes out even if the clear before it meets a bad frame.
+Limits written are read back. A Ctrl-C in the stop no longer hides the
+reason. Checks VERSION read first; import errors carry no folder path.
+Torque constant rule: robstride_checks.py. No case loosens a limit.
 
 ADAPTER, named with --adapter: robstride-at (RobStride USB to CAN, CH340,
 /dev/ttyUSB0, DIP 1 OFF, DIP 2 ON, pyserial), slcan or socketcan (CANable,
 python-can). WIRING (canable.io): CAN H, CAN L and GND; adapter GND to the
-motor supply's minus. TERMINATION: see the motor file's header. Ports: Linux
-/dev/ttyACM0 or can0; Mac /dev/cu.usbmodemXXXX (slcan).
+motor supply's minus. TERMINATION: see the motor file's header.
 
 SOURCES: RobStride RS03, RS06, RS00 user manuals: 29-bit frames, 1 Mbps,
 bits 28-24 type, 15-8 host id or data, 7-0 motor id. Type 18 writes are lost
@@ -35,7 +26,8 @@ import sys
 import time
 import traceback
 
-VERSION = 8
+VERSION = 9
+CHECKS_NEEDED = 3
 
 
 class SpecError(Exception):
@@ -89,8 +81,7 @@ CAN_TIMEOUT_COUNTS = 4000
 CAN_TIMEOUT_OFF = 0
 HOST_ID = 0xFD  # my choice; the manuals require no value.
 BITRATE = 1000000        # all three manuals
-# A wrong torque range is off by 60/36 = 1.67; friction and a kitchen scale
-# are not. 30 % plus 20 g stops it.
+# A wrong torque range is off by 60/36 = 1.67: 30 % plus 20 g stops it.
 SCALE_TOL = 0.30
 SCALE_SLACK_G = 20.0
 T_GET_ID, T_CONTROL, T_FEEDBACK, T_ENABLE, T_STOP = 0, 1, 2, 3, 4
@@ -229,7 +220,7 @@ class Motor:
         return struct.unpack(fmt, raw[:struct.calcsize(fmt)])[0]
 
     def try_read_raw(self, idx):
-        # Only no reply or refusal gives None; wait, clear.
+        # None only for no reply or a refusal.
         self.bus.clear()
         try:
             raw = self.read_raw(idx)
@@ -271,14 +262,18 @@ class Motor:
         return s
 
     def stop(self):
-        # Returns only if a reply reports mode 0 (reset).
-        self.bus.clear()
+        # Returns only if a reply reports mode 0 (reset). The clear must not
+        # keep the stop frame from going out: what it meets is logged.
+        try:
+            self.bus.clear()
+        except Stop as e:
+            log("clear before stop met: %s. Sending the stop anyway." % e)
         self.bus.send(self._cid(T_STOP), b"\x00" * 8)
         for _ in range(5):   # skip late frames
             s = self.feedback()
             if s["mode"] == MODE_RESET:
                 return s
-        raise Stop("stop sent, but the motor never reported mode 0")
+        raise Stop("stop sent, motor never reported mode 0")
 
     def control(self, angle, vel, kp, kd, tau, origin):
         sp = self.sp
@@ -371,9 +366,8 @@ def stop_and_disarm(m):
 
 
 def final_stop(m):
-    # Two tries. BaseException, so a Ctrl-C landing while the stop waits for
-    # its reply does not skip the closing line or the second try. Returns
-    # True if a Ctrl-C was caught here, so the caller can still stop the run.
+    # Two tries; BaseException so a Ctrl-C here does not skip the second
+    # try or the closing line. True if a Ctrl-C was caught.
     interrupted = False
     for attempt in (1, 2):
         try:
@@ -388,9 +382,10 @@ def final_stop(m):
     return interrupted
 
 
-def test(args, sp, port):
+def test(args, sp, port, rc):
     bus = Bus(port)
     m = None
+    cause = None
     log("motor model %s. mode: %s. adapter: %s"
         % (sp.name, "REAL motor on " + args.port if args.real else "DRY RUN, pretend motor",
            args.adapter or "pretend, AT frames"))
@@ -403,24 +398,16 @@ def test(args, sp, port):
     try:
         ids = scan(bus)
         if len(ids) != 1:
-            hint = (" With slcan, wiring, termination, bit rate and an unpowered "
-                    "motor all look like this: silence. Check them in that order."
+            hint = (" On slcan, wiring, termination, bit rate and no power all "
+                    "look like silence. Check them in that order."
                     if not ids and args.adapter == "slcan" else "")
             raise Stop("expected exactly one motor, found %s.%s" % (ids, hint))
         m = Motor(bus, ids[0], sp)
         log("stop (disabled): " + fmt(m.stop()))
         log("bus voltage %.2f V" % m.read_param(P_VBUS))
         log("mechanical position %.4f rad" % m.read_param(P_MECH_POS))
-        from robstride_checks import current_fence
-        fence = current_fence(m, sp)
-        # MIT mode and the motor's own limits, while disabled.
-        m.write_param(P_RUN_MODE, 0, "<b")
-        m.write_param(P_LIMIT_TORQUE, sp.torque_limit)
-        m.write_param(P_LIMIT_CUR, fence)
-        log("wrote run_mode 0, limit_torque %.1f N m, limit_cur %.1f A"
-            % (sp.torque_limit, fence))
-        if not args.real:
-            log("dry run check: pretend limit_cur %r A" % args.fake_motor.limit_cur)
+        fence = rc.current_fence(m, sp)
+        rc.write_limits(m, sp, fence)
         m.set_timeout(CAN_TIMEOUT_OFF)
 
         # ---- Move test ----
@@ -449,10 +436,9 @@ def test(args, sp, port):
         stop_and_disarm(m)
 
         # ---- Torque test ----
-        log("TORQUE TEST: the motor pushes the lever the SAME way as the "
-            "first move (+). Put the scale on that side.")
-        log("Each torque is held 6 s. Read the scale then; type it once the "
-            "motor is disabled. A reading far off stops.")
+        log("TORQUE TEST: the motor pushes the lever the SAME way as the first "
+            "move (+). Scale on that side. Each torque is held 6 s: read the "
+            "scale then, type it once disabled. A reading far off stops.")
         readings = []
         for tau in sp.hold_torques:
             confirm("Lever end on the scale on the + side, scale zeroed, hands "
@@ -490,6 +476,9 @@ def test(args, sp, port):
         if not args.real:
             log("dry run check: canTimeout at each enable %s"
                 % args.fake_motor.timeout_at_enable)
+    except BaseException as e:
+        cause = e
+        raise
     finally:
         interrupted = False
         try:
@@ -498,11 +487,14 @@ def test(args, sp, port):
         finally:
             port.close()
         if interrupted:
+            # The Ctrl-C replaces the reason; log the reason first.
+            if cause is not None and not isinstance(cause, KeyboardInterrupt):
+                log("the test was stopping for: %s %s" % (type(cause).__name__, cause))
             raise KeyboardInterrupt
 
 
 def log_traceback():
-    # File names only: a folder path can hold the account name of the person.
+    # File names only: a path can hold the person's account name.
     for fs in traceback.extract_tb(sys.exc_info()[2]):
         log("  File %s, line %d, in %s" % (os.path.basename(fs.filename), fs.lineno, fs.name))
 
@@ -515,9 +507,7 @@ def main(sp, log_prefix):
     # No default: AT bytes sent to a CANable, or slcan to RobStride's
     # adapter, are garbage on the bus. The person running it must say which.
     p.add_argument("--adapter", choices=ADAPTERS, default=None)
-    p.add_argument("--port", default=None,
-                   help="/dev/ttyUSB0 (robstride-at), /dev/ttyACM0 or "
-                        "/dev/cu.usbmodemXXXX (slcan), can0 (socketcan)")
+    p.add_argument("--port", default=None, help="/dev/ttyUSB0, /dev/ttyACM0, can0")
     p.add_argument("--lever", type=float, default=0.20, help="lever arm, m")
     p.add_argument("--log", default=None)
     p.add_argument("--fake-vbus", type=float, default=48.1)
@@ -527,14 +517,20 @@ def main(sp, log_prefix):
     p.add_argument("--fake-kt", default="0")
     p.add_argument("--fake-kt2", default="none")
     p.add_argument("--fake-can", choices=FAKE_CAN, default="none")
+    # Pretend motor keeps none of the limit writes.
+    p.add_argument("--fake-nokeep", action="store_true")
     args = p.parse_args()
     name = args.log or time.strftime(log_prefix + "_%Y%m%d_%H%M%S.log")
     LOG = open(name, "a")
     log("log file %s" % os.path.basename(name))
+    started = False
     try:
-        # Inside the try, so a missing file ends with a STOPPED line.
-        from robstride_checks import check_versions, adapter_checks, fake_kt
-        log(check_versions(args, sp, VERSION))
+        # Inside the try: a missing file ends with a STOPPED line.
+        import robstride_checks as rc
+        if getattr(rc, "VERSION", None) != CHECKS_NEEDED:
+            raise Stop("robstride_checks.py is version %s, this code needs %d. "
+                       "Nothing was sent." % (getattr(rc, "VERSION", "?"), CHECKS_NEEDED))
+        log(rc.check_versions(args, sp, VERSION))
         if args.fake_can != "none" and args.adapter not in ("slcan", "socketcan"):
             raise Stop("--fake-can needs --adapter slcan or socketcan; without it "
                        "the fault would never be placed")
@@ -542,7 +538,7 @@ def main(sp, log_prefix):
             if args.adapter is None or not args.port:
                 raise Stop("--real needs --adapter (%s) and --port. See the header "
                            "of robstride_bench.py." % ", ".join(ADAPTERS))
-            adapter_checks(args, BITRATE)
+            rc.adapter_checks(args, BITRATE)
             if args.adapter == "robstride-at":
                 import serial  # pyserial
                 # 921600 baud is from open projects, not from the maker.
@@ -552,15 +548,17 @@ def main(sp, log_prefix):
                 port = open_port(args.adapter, args.port)
         else:
             from robstride_fake import FakeMotor   # dry runs only
-            kts = [fake_kt(args.fake_kt), fake_kt(args.fake_kt2)]
+            kts = [rc.fake_kt(args.fake_kt), rc.fake_kt(args.fake_kt2)]
             args.fake_motor = FakeMotor(sp, vbus=args.fake_vbus, stale=args.fake_stale,
-                                        kt=dict(zip(sp.kt_params, kts)))
+                                        kt=dict(zip(sp.kt_params, kts)),
+                                        keep=not args.fake_nokeep)
             port = args.fake_motor
             if args.adapter in ("slcan", "socketcan"):
                 from can_adapter import stub_port
                 f = None if args.fake_can == "none" else args.fake_can
                 port = stub_port(args.fake_motor, f)
-        test(args, sp, port)
+        started = True
+        test(args, sp, port, rc)
         log("RESULT: finished")
     except Stop as e:
         log("STOPPED: %s" % e)
@@ -569,8 +567,18 @@ def main(sp, log_prefix):
         log("STOPPED: Ctrl-C. If a motor was enabled and no 'motor stopped' "
             "line is above, " + SWITCH_OFF)
         sys.exit(1)
+    except ImportError as e:
+        # Python's own text here can hold a whole folder path.
+        text, path = str(e), getattr(e, "path", None)
+        if path:
+            text = text.replace(path, os.path.basename(path))
+        log("STOPPED: a file or package is missing or too old: %s.%s"
+            % (text, "" if started else " Nothing was sent."))
+        if started:
+            log("If a motor was enabled and no 'motor stopped' line is above, " + SWITCH_OFF)
+        sys.exit(1)
     except Exception as e:
-        # test()'s finally has already tried to stop the motor if it was found.
+        # test()'s finally has already tried to stop a found motor.
         log("STOPPED: unexpected %s: %s" % (type(e).__name__, e))
         log_traceback()
         log("If a motor was enabled and no 'motor stopped' line is above, " + SWITCH_OFF)
