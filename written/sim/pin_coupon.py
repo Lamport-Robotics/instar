@@ -1,4 +1,4 @@
-"""Pin and spring test piece for my finger knuckles, version 6.
+"""Pin and spring test piece for my finger knuckles, version 7.
 
 Why: the finger and palm are drawn round a 3 mm hardened dowel (DIN 6325 m6),
 pressed into one part and running in the other. How big a printed hole must be
@@ -6,38 +6,58 @@ for each fit in PAHT-CF is not on any page I have read; it depends on the
 printer, the nozzle and the orientation. So small bars are printed first and
 a pin is tried in every hole by hand before the fingers are printed.
 
-What changed from version 5: a fourth body, the tab plate. My forearm layout
-(version 8) holds the 1.5 mm guide pin under the outer thumb line in a printed
-tab 2 mm thick, with 1.0 mm of wall round the pin on the side the line pushes
-and only 0.5 mm on the side toward the turning tube, to keep 1.0 mm of air to
-the tube. Half a millimetre is about one printed line, so whether that wall
-prints closed and survives a pressed pin is not known. The plate has three
-tongues, each with one hole at the tab's own walls: 0.5 mm to the tongue's tip,
-1.0 mm to each side. The holes bracket a press fit for a 1.5 mm pin. Nothing
-else changed: bars, pockets, slots and marks are version 5's.
+What changed from version 6: the tab plate follows forearm layout version 9
+and the review of version 6.
+- The tab is now 2.6 mm thick, with 1.0 mm of wall on the side the line
+  pushes and 0.8 mm toward the turning tube (forearm v9). On each tongue the
+  two sides are 1.0 and the tip is 0.8.
+- The pull is across the tongue, not toward the base. The plate stands in the
+  vise with its long edge upright and the tongues pointing sideways past the
+  end of the jaws, so a weight hung from the pin presses it down onto a free
+  1.0 mm side wall, as the line does in the forearm. The 0.8 mm tip is beside
+  the load. The back push at the far face goes on the other 1.0 mm side; in
+  the forearm the arm stands behind it, so this is harder than the forearm.
+- The loop's distance from the plate is fixed by a printed washer 0.8 mm
+  thick, so the line's middle sits 1.025 mm from the plate. In the forearm it
+  is 0.75 mm from the tab's face. The edge pressure is worked out by the rule
+  with the lever to the plate's middle, and the check asks that the test be
+  at least as hard as the forearm, not easier.
+- The holes are 1.45, 1.50 and 1.55 mm, so that if they print a little small
+  one is still not a press. The person at the bench measures each hole with
+  drill shanks before a pin goes in.
+- The dimples are 1.5 mm, checked against MARK_MIN like the pocket marks.
+- The weight is checked against the forearm's own pull on the pin, 0.1443 of
+  the 47.5 N stall pull, not a typed figure.
 
-What changed in version 5, kept: pocket marks 1.5 x 1.5 mm, 0.8 deep, centred
-under each pocket's own mouth on the face opposite the slots.
+Still open: the elongation at break of PAHT-CF is not on a page I have opened
+today, so the stretch at the hole's edge (printed below) is not set against
+it; the press itself is the test. How the forearm's cradle lies on the bed is
+in no file yet; the plate is printed flat, so the cradle must be printed with
+its tab flat too, or this plate does not stand for it. All three pockets share
+one slot width, 0.6 mm, which is the finger's and has not been printed either.
 
-Still open: all three pockets share one slot width, 0.6 mm, which is the
-finger's and has not been printed either. If a leg will not drop into a 0.6
-slot on the bench, the finger's slots are wrong too. The 1.5 mm dowel itself
-has no page opened yet; TAB_PIN is the nominal size from my layout.
+What the person at the bench reports back, per hole of the bars: does a pin go
+in by hand, with a vise, or not at all; does it turn freely, stiffly, or not.
+For each pocket: which slot the near leg went into, and whether the far leg,
+pushed by hand the way that winds the coil tighter, goes through 90 degrees
+without rubbing. "Tighter" is the way in which the turns close up and grip the
+pin more. Do not push past 90 degrees. Can the 1.5 mm marks be counted by eye.
 
-What the person at the bench reports back, per hole: does a pin go in by hand,
-with a vise, or not at all; does it turn freely, stiffly, or not. For each
-pocket: which slot the near leg went into, and whether the far leg, pushed by
-hand the way that winds the coil tighter, goes through 90 degrees without
-rubbing. "Tighter" is the way in which the turns close up and grip the pin
-more. Do not push past 90 degrees: at the palm knuckle the finger asks for 244
-of 305 rated. Also: can the 1.5 mm marks be counted by eye.
-For each tongue of the tab plate: under a loupe before the pin goes in, is the
-0.5 mm wall at the tip closed all the way through its 2 mm, or are there gaps;
-does the pin go in by hand, with a vise, or not at all; after it is in, is the
-tip cracked or bulged. Then, with the plate held in a vise by its base, hang
-700 g (6.9 N, just over the 6.8 N the line puts on the pin at stall) from a
-loop of line on the pin's long end, pulling toward the base, for one minute:
-does the pin tilt or the hole open. Nothing here is a measured fit.
+For each tongue of the tab plate:
+1. Under a loupe, is the 0.8 mm tip wall closed all through its 2.6 mm.
+2. The largest drill shank (1.30, 1.35 ... 1.60 mm) that goes into the hole by
+   hand, without turning. That is the hole as printed.
+3. Press a 1.5 x 5 mm DIN 6325 pin in, stepped end first, from the face
+   without dimples, until 2.4 mm stands out of the dimpled face, crowned end
+   out. By hand, with a vise, or not at all. After: is the tip or a side
+   cracked or bulged.
+4. Slide the washer onto the crowned end, against the plate. Stand the plate
+   in the vise by its base only, long edge upright, with the end of the jaws
+   at the base's edge, so the tongues stand out sideways in air. Tie a loop
+   of the 0.45 mm line round the pin against the washer and hang 700 g from
+   it, straight down, for one minute. One tongue at a time. Does the pin tilt,
+   the hole open, or the lower side crack.
+Nothing here is a measured fit.
 """
 
 HAND_NOTE = (
@@ -77,20 +97,32 @@ MARK_DEPTH = 0.8            # into the side face; wall to the pin bore stays
 MARK_Y = 7.0                # top edge of a pocket's marks, below the mouths
 GAP = 5.0                   # between bodies on the bed
 
-# Tab plate: the guide pin's tab from forearm layout v8, printed flat.
-TAB_PIN = 1.5               # guide pin, nominal (page not opened yet)
-TAB_T = 2.0                 # tab thickness, the pin's length in the print
-TAB_THIN = 0.5              # wall toward the turning tube, at the tongue's tip
-TAB_THICK = 1.0             # wall on the loaded side, here each side
-TAB_HOLES = [1.40, 1.45, 1.50]  # bracket a press for a 1.5 mm pin
-LINE_W = 0.42               # one extruded line of a 0.4 nozzle; the thin
-                            # wall must hold at least one, or it is not printed
-TAB_BASE = 6.0              # base the tongues stand out of, held in a vise
-TAB_TONGUE_GAP = 3.0        # between tongues, room to see each tip
-TAB_MARK = 1.0              # dimples on the base naming the tongue, 1..3
-TAB_MARK_DEPTH = 0.6        # leaves 1.4 of 2.0 under each
-TAB_MARK_GAP = 0.6          # between one tongue's dimples
-TAB_HANG_G = 700            # bench pull, over the 6.8 N at stall
+# Tab plate: the guide pin's tab from forearm layout v9, printed flat.
+TAB_PIN = 1.5               # DIN 6325 h6, 1.494..1.500 (as asked, 1.5 x 5)
+TAB_PIN_L = 5.0
+TAB_T = 2.6                 # forearm v9 tab thickness
+TAB_THIN = 0.8              # forearm v9 wall toward the tube: the tongue's tip
+TAB_THICK = 1.0             # forearm v9 loaded wall: each side of the tongue
+LEAST_WALL = 0.8            # my rule for any printed wall
+TAB_HOLES = [1.45, 1.50, 1.55]  # one press, one line-on-line, one slide
+LINE_W = 0.42               # one extruded line of a 0.4 nozzle
+TAB_BASE = 8.0              # base, the only part in the vise
+TAB_TONGUE_GAP = 5.5        # room for each tongue's three 1.5 mm dimples
+TAB_END = 3.0               # base past the end tongues, for their dimples
+TAB_MARK = 1.5              # dimples on the base naming the tongue, 1..3
+TAB_MARK_DEPTH = 0.6        # leaves 2.0 of 2.6 under each
+TAB_MARK_GAP = 1.0          # between one tongue's dimples
+TAB_HANG_G = 700            # bench weight
+
+# The load, from forearm layout v9.
+T_STALL = 47.5              # outer thumb line at stall, N (wrist v14 figure)
+PIN_SHARE = 0.1443          # share of the pull on the guide pin at the bend
+FOREARM_LEVER = 0.75 + TAB_T / 2   # line 0.75 from the tab's face, to the middle
+LINE_D = 0.45               # the thicker of the two lines I may use
+WASHER_T = 0.8              # printed washer: sets the loop off the plate
+WASHER_ID = 1.7             # slides over the 1.5 pin
+WASHER_OD = 4.2
+EDGE_LIMIT = 10.0           # my printed limit, MPa
 
 
 def holes():
@@ -141,17 +173,18 @@ def box_corners(x0, y0, z0, dx, dy, dz):
 
 
 def tongue_w(d):
+    # across the tongue: the two loaded-side walls, one each side
     return d + 2 * TAB_THICK
 
 
 def tongue_len(d):
-    # from the base's edge to the tip: thick wall behind, hole, thin wall
+    # from the base's edge to the tip: 1.0 behind, hole, 0.8 at the tip
     return TAB_THICK + d + TAB_THIN
 
 
 def tab_xs():
     """Left edge of each tongue."""
-    xs, x = [], TAB_THICK
+    xs, x = [], TAB_END
     for d in TAB_HOLES:
         xs.append(x)
         x += tongue_w(d) + TAB_TONGUE_GAP
@@ -159,11 +192,35 @@ def tab_xs():
 
 
 def tab_len():
-    return tab_xs()[-1] + tongue_w(TAB_HOLES[-1]) + TAB_THICK
+    return tab_xs()[-1] + tongue_w(TAB_HOLES[-1]) + TAB_END
 
 
 def tab_y0():
     return block_y0() + BAR_H + GAP
+
+
+def washer_c():
+    """Washer centre on the bed, beyond the tab plate."""
+    return (tab_len() + GAP + WASHER_OD / 2, tab_y0() + WASHER_OD / 2)
+
+
+def edge_pressure(force, lever, d=TAB_PIN, t=TAB_T):
+    """Pin in a plate, loaded off the plate's middle (lever to the middle).
+    Returns (pressure at the face toward the load, at the back face), MPa."""
+    p = force / (d * t)
+    return p * (1 + 6 * lever / t), p * (6 * lever / t - 1)
+
+
+def need_n():
+    return PIN_SHARE * T_STALL
+
+
+def hang_n():
+    return TAB_HANG_G * 9.81 / 1000
+
+
+def test_lever():
+    return WASHER_T + LINE_D / 2 + TAB_T / 2
 
 
 def bodies():
@@ -186,6 +243,10 @@ def bodies():
     pts = box_corners(0, tab_y0(), 0, tab_len(),
                       TAB_BASE + max(tongue_len(d) for d in TAB_HOLES), TAB_T)
     out.append(("tab plate", bbox(pts)))
+    cx, cy = washer_c()
+    r = WASHER_OD / 2
+    out.append(("washer", bbox(box_corners(cx - r, cy - r, 0,
+                                           WASHER_OD, WASHER_OD, WASHER_T))))
     return out
 
 
@@ -217,30 +278,47 @@ def mark_xs(i):
 
 def check_tab():
     bad = []
-    if TAB_THIN < LINE_W:
-        bad.append(f"tab thin wall {TAB_THIN} under one line {LINE_W}")
-    if abs(TAB_THIN - 0.5) > 1e-9 or abs(TAB_THICK - 1.0) > 1e-9:
-        bad.append("tab walls are not forearm v8's 0.5 / 1.0")
-    if abs(TAB_T - 2.0) > 1e-9:
-        bad.append("tab thickness is not forearm v8's 2.0")
-    if not (min(TAB_HOLES) < TAB_PIN <= max(TAB_HOLES)):
-        bad.append("tab holes do not bracket the pin for a press")
+    if TAB_THIN < LEAST_WALL or TAB_THIN < 2 * LINE_W - 0.05:
+        bad.append(f"tab tip wall {TAB_THIN} under {LEAST_WALL} or two lines")
+    if abs(TAB_THIN - 0.8) > 1e-9 or abs(TAB_THICK - 1.0) > 1e-9:
+        bad.append("tab walls are not forearm v9's 0.8 / 1.0")
+    if abs(TAB_T - 2.6) > 1e-9:
+        bad.append("tab thickness is not forearm v9's 2.6")
+    if not (min(TAB_HOLES) < TAB_PIN < max(TAB_HOLES)):
+        bad.append("tab holes do not bracket the pin both ways")
     if TAB_TONGUE_GAP < MIN_WALL:
         bad.append("tongues too close to see each tip")
     if TAB_T - TAB_MARK_DEPTH < MIN_WALL:
         bad.append("tab marks leave too thin a floor")
+    if TAB_MARK < MARK_MIN:
+        bad.append(f"tab marks {TAB_MARK} mm, smaller than {MARK_MIN}")
     n = len(TAB_HOLES)
-    # marks sit on the base, so a group may spill past its tongue, but two
-    # neighbouring groups must stay 1 mm apart to be told apart
     span = n * TAB_MARK + (n - 1) * TAB_MARK_GAP
     if span > tongue_w(min(TAB_HOLES)) + TAB_TONGUE_GAP - 2 * MARK_GAP:
         bad.append("tab marks of neighbouring tongues run together")
-    if tab_xs()[-1] + tongue_w(TAB_HOLES[-1]) / 2 + span / 2 > tab_len():
+    if tab_xs()[-1] + tongue_w(TAB_HOLES[-1]) / 2 + span / 2 > \
+            tab_len() - MIN_WALL:
         bad.append("tab marks run off the base")
-    if TAB_BASE < 2 * TAB_MARK + MIN_WALL:
+    if tab_xs()[0] + tongue_w(TAB_HOLES[0]) / 2 - span / 2 < MIN_WALL:
+        bad.append("tab marks run off the base's start")
+    if TAB_BASE < TAB_MARK + 2 * MIN_WALL or TAB_BASE < 6.0:
         bad.append("tab base too narrow for marks and a vise")
-    if TAB_HANG_G * 9.81 / 1000 < 6.8:
-        bad.append("bench pull under the 6.8 N at stall")
+    # the weight must be at least the forearm's pull on the pin
+    if hang_n() < need_n():
+        bad.append(f"weight {hang_n():.3f} N under the pin's {need_n():.3f} N")
+    # and the moment on the plate at least the forearm's, so the test is
+    # not easier than the part it stands for
+    if test_lever() < FOREARM_LEVER:
+        bad.append("loop nearer the plate than the forearm's line")
+    if edge_pressure(hang_n(), test_lever())[0] < \
+            edge_pressure(need_n(), FOREARM_LEVER)[0]:
+        bad.append("test edge pressure under the forearm's")
+    # pin: 2.4 out of the dimpled face takes washer and line with room
+    out = TAB_PIN_L - TAB_T
+    if out < WASHER_T + LINE_D + 0.5:
+        bad.append(f"pin stands out {out:.2f}, too short for washer and loop")
+    if WASHER_ID <= TAB_PIN or (WASHER_OD - WASHER_ID) / 2 < MIN_WALL:
+        bad.append("washer hole or wall wrong")
     return bad
 
 
@@ -265,7 +343,6 @@ def check():
         for sx in slot_xs():
             if abs(sx) - LEG_SLOT / 2 >= p / 2:
                 bad.append(f"slot misses pocket {p}")
-    # wall from one pocket's outer slot to the next pocket's bore and slot
     w = P_PITCH - (LEG_X + LEG_SLOT / 2) - max(max(POCKETS) / 2,
                                                 LEG_X + LEG_SLOT / 2)
     if w < MIN_WALL:
@@ -280,8 +357,6 @@ def check():
         bad.append("far leg too near the block face")
     if not (min(PRESS) < PIN_D <= max(PRESS)) or min(RUN) <= PIN_D:
         bad.append("brackets do not straddle the pin")
-    # pocket marks: on the face without slots (z = 0 before standing), below
-    # the pocket floor so only the pin bore is behind them
     if MARK < MARK_MIN:
         bad.append(f"pocket marks {MARK} mm, smaller than {MARK_MIN}")
     if MARK_Y < POCKET_DEPTH + MIN_WALL:
@@ -293,8 +368,6 @@ def check():
     groups = [(mark_xs(i)[0], mark_xs(i)[-1] + MARK)
               for i in range(len(POCKETS))]
     for i, (a, b) in enumerate(groups):
-        # each group must sit nearer its own mouth than any other: it must lie
-        # inside half a pitch either side of it
         if a < pocket_x(i) - P_PITCH / 2 or b > pocket_x(i) + P_PITCH / 2:
             bad.append(f"marks of pocket {i} reach past half a pitch")
         if a < MIN_WALL or b > pocket_len() - MIN_WALL:
@@ -307,11 +380,13 @@ def check():
     for name, b in bs:
         if abs(b[4]) > 1e-9:
             bad.append(f"{name} starts at z={b[4]:.2f}, not on the bed")
+    # bodies must keep at least 1 mm apart on the bed, not merely not overlap
     for i in range(len(bs)):
         for j in range(i + 1, len(bs)):
             a, b = bs[i][1], bs[j][1]
-            if a[2] < b[3] and b[2] < a[3] and a[0] < b[1] and b[0] < a[1]:
-                bad.append(f"{bs[i][0]} and {bs[j][0]} overlap on the bed")
+            if (a[2] < b[3] + 1 and b[2] < a[3] + 1 and
+                    a[0] < b[1] + 1 and b[0] < a[1] + 1):
+                bad.append(f"{bs[i][0]} and {bs[j][0]} closer than 1 mm")
     return bad
 
 
@@ -332,8 +407,6 @@ def bar(name, upright, y0):
         s.append(f"  translate([{x},-1,{BAR_H/2}]) rotate([-90,0,0]) "
                  f"cylinder(d={d},h={L+2});")
         cnt = marks(i)
-        # flat bar: notches on the top front edge. upright bar: on the edge of
-        # the face that is up (y = L), so none is against the bed
         ny = -1 if not upright else L - NOTCH
         for k in range(cnt):
             nx = x - (cnt - 1) * NOTCH + k * 2 * NOTCH - NOTCH / 2
@@ -346,7 +419,7 @@ def bar(name, upright, y0):
 def tab_scad():
     """Base along x, tongues standing out toward +y, holes vertical."""
     y0 = tab_y0()
-    s = ["// tab plate: guide pin tab of forearm v8, printed flat, 2 mm",
+    s = ["// tab plate: guide pin tab of forearm v9, printed flat, 2.6 mm",
          f"translate([0,{y0},0]) difference() {{", "  union() {",
          f"    cube([{tab_len():.2f},{TAB_BASE},{TAB_T}]);"]
     for x, d in zip(tab_xs(), TAB_HOLES):
@@ -354,12 +427,10 @@ def tab_scad():
                  f"cube([{tongue_w(d):.2f},{tongue_len(d) + 0.01:.2f},{TAB_T}]);")
     s.append("  }")
     for i, (x, d) in enumerate(zip(tab_xs(), TAB_HOLES)):
-        # hole centre: TAB_THICK + d/2 from the base, TAB_THIN + d/2 from tip
         cx = x + tongue_w(d) / 2
         cy = TAB_BASE + TAB_THICK + d / 2
         s.append(f"  translate([{cx:.3f},{cy:.3f},-1]) "
                  f"cylinder(d={d},h={TAB_T + 2});")
-        # i+1 dimples on the base's top face, centred on the tongue
         n = i + 1
         span = n * TAB_MARK + (n - 1) * TAB_MARK_GAP
         for k in range(n):
@@ -368,17 +439,22 @@ def tab_scad():
                      f"{TAB_T - TAB_MARK_DEPTH}]) "
                      f"cube([{TAB_MARK},{TAB_MARK},{TAB_MARK_DEPTH + 1}]);")
     s.append("}")
+    cx, cy = washer_c()
+    s += ["// washer: sets the loop 0.8 mm off the plate",
+          f"translate([{cx:.2f},{cy:.2f},0]) difference() {{",
+          f"  cylinder(d={WASHER_OD},h={WASHER_T});",
+          f"  translate([0,0,-1]) cylinder(d={WASHER_ID},h={WASHER_T + 2});",
+          "}"]
     return s
 
 
 def scad():
-    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v6", "$fn=96;"]
+    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v7", "$fn=96;"]
     labels = {"bar A": "bar A: hole axis horizontal, printed flat",
               "bar B": "bar B: hole axis vertical, stands on a mouth face"}
     for name, upright, y0 in bar_places():
         out += bar(labels[name], upright, y0)
     y0 = block_y0()
-    # drawn lying (mouths at y=0, slots toward +z), then stood on its back face
     out += ["// pocket block for T-16067, stands on its back face, mouths up",
             f"translate([0,{y0},{BLOCK_W}]) rotate([-90,0,0]) difference() {{",
             f"  cube([{pocket_len()},{BLOCK_W},{BAR_H}]);"]
@@ -387,16 +463,12 @@ def scad():
         zc = BAR_H / 2
         out += [
             f"  translate([{x},-1,{zc}]) rotate([-90,0,0]) "
-            f"cylinder(d={PIN_D+0.15},h={BLOCK_W+2});",     # 3.15 running bore
+            f"cylinder(d={PIN_D+0.15},h={BLOCK_W+2});",
             f"  translate([{x},-0.01,{zc}]) rotate([-90,0,0]) "
             f"cylinder(d={p},h={POCKET_DEPTH});"]
-        # near leg slots: tangent to the coil on each side, from the axis out
-        # through the side face, open at the mouth, ending at the pocket floor
         for sx in slot_xs():
             out.append(f"  translate([{x+sx-LEG_SLOT/2:.2f},-0.01,{zc}]) "
                        f"cube([{LEG_SLOT},{LEG_SLOT_L+0.01},{BAR_H}]);")
-        # 1..3 marks name the pocket, centred under its mouth, cut into the
-        # face opposite the slots (z = 0), MARK_Y below the mouths
         for mx in mark_xs(i):
             out.append(f"  translate([{mx:.2f},{MARK_Y},-1]) "
                        f"cube([{MARK},{MARK},{MARK_DEPTH+1}]);")
@@ -421,13 +493,21 @@ if __name__ == "__main__":
         xs = mark_xs(i)
         print("pocket %d at x %.1f: %d marks %.1f mm, x %.2f..%.2f" % (
             i + 1, pocket_x(i), len(xs), MARK, xs[0], xs[-1] + MARK))
-    print("wall behind a mark to the pin bore %.2f mm" % (
-        BAR_H / 2 - (PIN_D + 0.15) / 2 - MARK_DEPTH))
     for i, d in enumerate(TAB_HOLES):
-        print("tab tongue %d: hole %.2f, walls %.1f tip / %.1f sides and base, "
-              "%.1f thick, %d marks" % (i + 1, d, TAB_THIN, TAB_THICK, TAB_T,
-                                        i + 1))
-    print("tab pull %d g = %.2f N" % (TAB_HANG_G, TAB_HANG_G * 9.81 / 1000))
+        print("tab tongue %d: hole %.2f, tip %.1f, sides %.1f, %.1f thick, "
+              "%d marks of %.1f; stretch at edge if true %.1f %%" % (
+                  i + 1, d, TAB_THIN, TAB_THICK, TAB_T, i + 1, TAB_MARK,
+                  max(0.0, (TAB_PIN - d) / d * 100)))
+    fn, fb = edge_pressure(need_n(), FOREARM_LEVER)
+    tn, tb = edge_pressure(hang_n(), test_lever())
+    print("forearm: %.3f N on the pin, lever %.3f mm: %.1f / %.1f MPa "
+          "(front / back face)" % (need_n(), FOREARM_LEVER, fn, fb))
+    print("test: %d g = %.3f N, lever %.3f mm: %.1f / %.1f MPa, %.0f %% of "
+          "the forearm" % (TAB_HANG_G, hang_n(), test_lever(), tn, tb,
+                           100 * tn / fn))
+    if fn > EDGE_LIMIT:
+        print("NOTE: forearm edge %.1f MPa is over my %.0f; the test will "
+              "show what that wall does at it" % (fn, EDGE_LIMIT))
     for name, b in bodies():
         print("%-12s x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % ((name,) + b))
     print(HAND_NOTE)
