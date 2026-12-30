@@ -1,9 +1,13 @@
-"""Pretend RobStride motor for dry runs of robstride_bench.py. Version 4.
+"""Pretend RobStride motor for dry runs of robstride_bench.py. Version 5.
 
 Used only when --real is not given. It knows nothing the real motor does
 not tell us; it only answers in the same frame layout, so the whole program
 can be tried without hardware. A run against it shows that the program
 runs, nothing more.
+v5: the pretend scale stops the lever only in a hold (kp 0), 0.227 rad
+past where the motor started, the same place as before. In v4 it also
+stopped the move at 0.35 rad, which the move's new reach check in bench
+v13 rightly calls a lever held by a stop.
 v4: keeps what is written to run_mode (one byte), limit_torque and
 limit_cur and gives it back when read, so the bench code's read back can
 be tried. keep=False makes it answer those writes and keep nothing, as the
@@ -28,7 +32,7 @@ from robstride_bench import (at_decode, at_encode, f2u, u2f, HOST_ID,
                              P_LIMIT_CUR, P_VBUS, P_MECH_POS,
                              P_CAN_TIMEOUT, MODE_RESET, MODE_RUN)
 
-VERSION = 4
+VERSION = 5
 KEPT = (P_RUN_MODE, P_LIMIT_TORQUE, P_LIMIT_CUR)
 
 
@@ -39,6 +43,7 @@ class FakeMotor:
         self.kt = dict(kt or {})
         self.keep = keep
         self.angle, self.vel, self.tau = 0.123, 0.0, 0.0
+        self.start = self.angle
         self.enabled = False
         self.out = b""
         self.cmd = (0.123, 0.0, 0.0, 0.0, 0.0)
@@ -119,7 +124,8 @@ class FakeMotor:
         if self.enabled:
             a, v, kp, kd, tff = self.cmd
             self.tau = kp * (a - self.angle) + kd * (v - self.vel) + tff
-            if self.angle > 0.35 and self.tau > 0:   # lever on scale
+            # v5: the scale is there only in a hold (kp 0), not in the move.
+            if kp == 0 and self.angle > self.start + 0.227 and self.tau > 0:
                 self.vel = 0.0
             else:
                 self.vel += (self.tau - 0.5 * self.vel) / 0.05 * dt

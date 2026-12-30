@@ -1,12 +1,12 @@
 """Torque constant check, motor limits written and read back, file version
-check, adapter checks and run header for robstride_bench.py. Version 4.
+check, adapter checks and run header for robstride_bench.py. Version 5.
 Frames sent from here, all with the motor disabled: the reads of the
 torque constant, and the writes and reads of run_mode, limit_torque and
 limit_cur.
+v5 (30 Dec): NEEDS robstride_fake 5, whose pretend scale no longer stops
+the move (bench v13 checks the angle the move reaches). Nothing else.
 v4 (30 Dec): NEEDS can_adapter 3, the version that asks an slcan port for
-its version before opening it. Version 3 of this file still asked for
-can_adapter 2, so every slcan or socketcan run would have stopped unsent.
-Nothing else changed.
+its version before opening it.
 v3 (review of v2, 29 Dec):
 - When one index agrees, NOTHING at the other index stops the test: a far
   float, nan, inf or a whole number of any size is logged as another
@@ -32,9 +32,9 @@ import subprocess
 
 from robstride_bench import Stop, log, P_RUN_MODE, P_LIMIT_TORQUE, P_LIMIT_CUR
 
-VERSION = 4
+VERSION = 5
 # The file versions this code was written and tried with.
-NEEDS = {"robstride_fake": 4, "can_adapter": 3}
+NEEDS = {"robstride_fake": 5, "can_adapter": 3}
 
 # A torque constant read as a float is taken as one only in this range.
 # 1.09 (RS06), the RS03's and RS00's are all well inside.

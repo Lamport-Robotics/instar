@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS03 knee motor. Version 12.
+"""First bench test of one RobStride RS03 knee motor. Version 13.
 
 Find the motor, read its state, check the bus voltage, enable with the CAN
 timeout armed, turn slowly +0.3 rad and back, hold 0.5, 1.0 and 2.0 N m
 against a lever on a scale, disable. Framing and safety checks are in
-robstride_bench.py (version 12 or later); this file holds only RS03 numbers.
+robstride_bench.py (version 13 or later) and robstride_steps.py; this file
+holds only RS03 numbers.
 
-VERSION 12 (30 Dec): BENCH_MIN 11 -> 12, as the hip test v13. Shared code
-v11 logged a bad frame (error, 11-bit, short) met at the clear before a
-stop and then went on to enable; v12 ends the run there once the motor
-reports mode 0. NEEDS names bench v12. RUN lists the --fake-can runs that
-must STOP. Limits and every other code path unchanged.
+VERSION 13 (30 Dec): BENCH_MIN 12 -> 13, as the hip test v14. Shared code
+v13 checks that the move reached the angle it asked (within 0.05 rad) at
+the far end and at the end, so a lever held by a stop no longer passes;
+the move and torque tests now live in robstride_steps.py v1. NEEDS names
+bench v13, steps v1, checks v5, fake v5. RUN adds --fake-scale. Limits and
+every other code path unchanged.
+VERSION 12 (30 Dec): BENCH_MIN 11 -> 12: a bad frame met at the clear
+before a stop ends the run.
 VERSION 11 (30 Dec): BENCH_MIN 10 -> 11 (checks v4, which accepts
-can_adapter v3). The slcan port caution says what can_adapter v3 checks.
+can_adapter v3).
 VERSION 10 (30 Dec): header only, no limit or code path changed. The RS03
 manual (RobStride's GitHub copy, below) was read for the mode of the two
 motor limits: run_mode 0 is operation control mode, driven by type 1
@@ -26,22 +30,29 @@ frames unsent). BENCH_MIN checked in this file before anything else.
 VERSION 8: Spec names its version and bench_min. VERSION 6: 0x303c, not
 0x3047, read from the maker's RS03 manual rows.
 
-TORQUE CONSTANT CHECK (robstride_checks.py v4), while disabled. 0x303c
+TORQUE CONSTANT CHECK (robstride_checks.py v5), while disabled. 0x303c
 within 10 % of 2.36 N m/A: the current fence goes 5 A -> 2 A (about 4.7 N m;
 3 N m needs 1.27 A, 1.41 A at -10 %). A whole number, 0, no reply or a
 refusal: 5 A stays, logged. A float in 0.01..100 that is far off, or nan
 or inf: STOPS with the motor disabled. A value near 0.26 would suggest the
-constant is before the 9:1 gear. No case loosens a limit.
+constant is before the 9:1 gear. No case loosens a limit. The fence is
+advisory in operation mode (VERSION 10); what checks torque scaling here
+is the scale reading after each hold (30 % + 20 g).
 
-NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v12,
-robstride_spec.py v1, robstride_bound_test.py v1, robstride_checks.py v4,
-robstride_fake.py v4 (dry runs), can_adapter.py v3 (CANable).
+NOT YET: 0x2008 (I_FW_MAX, field weakening current, R/W 0..33, default 0
+in the RS03 manual) is not read by this version. Reading and logging it
+needs a change in the shared code, planned for its next version.
+
+NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v13,
+robstride_steps.py v1, robstride_spec.py v1, robstride_bound_test.py v1,
+robstride_checks.py v5, robstride_fake.py v5 (dry runs), can_adapter.py v3
+(CANable).
 Adapter, one of (no default; wrong framing is garbage on the bus):
 - CANable, slcan firmware: --adapter slcan --port /dev/ttyACM0 (Linux) or
   /dev/cu.usbmodemXXXX (Mac). python-can and pyserial. Check the port
   name: can_adapter.py v3 asks the port for its version (V) first and
   stops on silence or a binary answer, but what a real CANable answers
-  has not been seen yet.
+  has not been seen yet. Read the logged answer: it should name a CANable.
 - CANable, candleLight firmware, Linux: ip link set can0 up type can
   bitrate 1000000, then --adapter socketcan --port can0. python-can. The
   run stops unsent unless ip reports can0 UP at 1000000.
@@ -65,14 +76,17 @@ switch (canable.io). Whether the RS03 has its own is not known.
   mains switch within reach, trim at factory. Manual: 48 V rated, 60 V most.
 - Clamping: motor bolted to the bench, rigid lever of known length on the
   output, free to swing +-0.3 rad (about 17 deg). Hands clear when enabled.
+  The lever must swing freely in the move: one held short by more than
+  0.05 rad stops the test.
 
 RUN
   python3 robstride_bound_test.py                 self test of the torque bound
   python3 knee_rs03_test.py                       dry run (default)
   python3 knee_rs03_test.py --adapter slcan       dry run, CANable code
   python3 knee_rs03_test.py --adapter slcan --fake-can error      must STOP
-  python3 knee_rs03_test.py --adapter socketcan --fake-can std    must STOP
   python3 knee_rs03_test.py --adapter slcan --fake-can short      must STOP
+  python3 knee_rs03_test.py --adapter socketcan --fake-can std    must STOP
+  (a real slcan adapter gives no error frames; that line tries the code path)
   python3 knee_rs03_test.py --fake-kt 2.36        agrees: 2 A
   python3 knee_rs03_test.py --fake-kt int:-5      whole number: 5 A stays
   python3 knee_rs03_test.py --fake-kt 2.10        far: stops
@@ -80,6 +94,7 @@ RUN
   python3 knee_rs03_test.py --fake-kt none        no reply: 5 A (also refuse)
   python3 knee_rs03_test.py --fake-kt wrong       reply of another type: stops
   python3 knee_rs03_test.py --fake-nokeep         limits not kept: stops
+  python3 knee_rs03_test.py --fake-scale 1.6      scale far off: stops
   Real:
   python3 knee_rs03_test.py --real --adapter slcan --port /dev/ttyACM0 --lever 0.20
   python3 knee_rs03_test.py --real --adapter socketcan --port can0 --lever 0.20
@@ -103,7 +118,7 @@ import sys
 
 import robstride_bench
 
-BENCH_MIN = 12
+BENCH_MIN = 13
 if getattr(robstride_bench, "VERSION", 0) < BENCH_MIN:
     # Checked here, not only in robstride_checks.py, which an old folder lacks.
     print("STOPPED: knee_rs03_test.py needs robstride_bench.py version %d or "
@@ -115,7 +130,7 @@ from robstride_bench import Spec, main
 
 RS03 = Spec(
     name="RS03",
-    version="12",
+    version="13",
     bench_min=BENCH_MIN,
     # Manual frame ranges.
     a_max=12.57, v_max=20.0, t_max=60.0, kp_max=5000.0, kd_max=100.0,

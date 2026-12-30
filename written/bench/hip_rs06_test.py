@@ -1,45 +1,46 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS06 hip motor. Version 13.
+"""First bench test of one RobStride RS06 hip motor. Version 14.
 
 Find the motor, read its state, check the bus voltage, enable with the CAN
 timeout armed, turn slowly +0.3 rad and back, hold three small torques
 against a lever on a scale, disable. Framing and safety checks are in
-robstride_bench.py (version 12 or later); this file holds only RS06 numbers.
+robstride_bench.py (version 13 or later); this file holds only RS06 numbers.
 
-VERSION 13 (30 Dec): BENCH_MIN 11 -> 12. Shared code v11 logged a bad
-frame (error, 11-bit, short) met at the clear before a stop and then went
-on to enable; the full dry run with --fake-can error, std and short
-finished. v12 ends the run there once the motor reports mode 0. Limits
-and every other code path unchanged.
-VERSION 12 (30 Dec): BENCH_MIN 10 -> 11 (checks v4, which accepts
-can_adapter v3). Port-name caution for slcan added.
+VERSION 14 (30 Dec): BENCH_MIN 12 -> 13. Shared code v13 checks that the
+move reached the angle it asked (within 0.05 rad) at the far end and at
+the end, so a lever held by a stop no longer passes as a move. Limits
+unchanged. Header: three --fake-can lines, as the knee and arm files.
+VERSION 13 (30 Dec): BENCH_MIN 11 -> 12: a bad frame met at the clear
+before a stop ends the run.
+VERSION 12 (30 Dec): BENCH_MIN 10 -> 11 (checks v4, can_adapter v3).
+VERSION 11 went with shared code 10 and changed only the minimum.
 VERSION 10 (30 Dec): needs robstride_bench.py v10, which refuses any frame
 whose whole torque, tau + kp x angle error + kd x speed error at the last
 reported state, is over the 3 N m limit. The test runs in operation control
 mode (run_mode 0). The RS06 manual lists 0x7018 limit_cur as the current
 limit of velocity and position modes, so the current fence below is
-advisory here: written, read back, not relied on. Limits unchanged.
-VERSION 9: reads robstride_bench.py's VERSION itself and stops unsent
-below the minimum. The motor's own limits are read back after writing. The
-torque constant is read at both indexes the two copies of the manual give,
-0x303d (maker's copy) and 0x3047 (reseller's copy), bytes logged. RULE: if
-either reads within 10 % of 1.09 N m/A (0.981 to 1.199), the fence goes
-5 A -> 4 A and whatever the other holds is logged as another parameter
-(far float, nan, inf, any whole number). If neither agrees: a far float
-in 0.01..100, nan or inf STOPS with the motor disabled; 0, a whole number,
-silence or a refusal keeps 5 A. A reply of another type always STOPS.
-A parameter that happens to hold 1.0 passes for the constant; the cost is
-the lower fence, not a looser one.
+advisory here: written, read back, not relied on. What checks torque
+scaling in this test is the scale reading after each hold (30 % + 20 g).
+VERSION 9: the torque constant is read at both indexes the two copies of
+the manual give, 0x303d (maker's copy) and 0x3047 (reseller's copy), bytes
+logged. RULE: if either reads within 10 % of 1.09 N m/A, the fence goes
+5 A -> 4 A and whatever the other holds is logged as another parameter.
+The window is 0.981 to 1.199 as written; read as four bytes 1.199 itself
+is a hair outside and stops. If neither agrees: a far float in 0.01..100,
+nan or inf STOPS with the motor disabled, and so does a whole number below
+-32768, which reads as nan; 0, any other whole number, silence or a
+refusal keeps 5 A. A reply of another type always STOPS.
 
-NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v12,
-robstride_spec.py v1, robstride_bound_test.py v1, robstride_checks.py v4,
-robstride_fake.py v4 (dry runs), can_adapter.py v3 (CANable).
+NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v13,
+robstride_steps.py v1, robstride_spec.py v1, robstride_bound_test.py v1,
+robstride_checks.py v5, robstride_fake.py v5 (dry runs), can_adapter.py v3
+(CANable).
 Adapter, one of (no default; wrong framing is garbage on the bus):
 - CANable, slcan firmware: --adapter slcan --port /dev/ttyACM0 (Linux) or
   /dev/cu.usbmodemXXXX (Mac). python-can and pyserial. Check the port
   name: can_adapter.py v3 asks the port for its version (V) first and
   stops on silence or a binary answer, but what a real CANable answers
-  has not been seen yet.
+  has not been seen yet. Read the logged answer: it should name a CANable.
 - CANable, candleLight firmware, Linux: ip link set can0 up type can
   bitrate 1000000, then --adapter socketcan --port can0. python-can. The
   run stops unsent unless ip reports can0 UP at 1000000.
@@ -62,12 +63,17 @@ switch (canable.io). Whether the RS06 has its own is not known.
   mains switch within reach, trim at factory. Manual: 48 V rated, 60 V most.
 - Clamping: motor bolted to the bench, rigid lever of known length on the
   output, free to swing +-0.3 rad (about 17 deg). Hands clear when enabled.
+  The lever must swing freely in the move: one held short by more than
+  0.05 rad stops the test.
 
 RUN
   python3 robstride_bound_test.py                 self test of the torque bound
   python3 hip_rs06_test.py                        dry run (default)
   python3 hip_rs06_test.py --adapter slcan        dry run, CANable code
   python3 hip_rs06_test.py --adapter slcan --fake-can error   must STOP
+  python3 hip_rs06_test.py --adapter slcan --fake-can short   must STOP
+  python3 hip_rs06_test.py --adapter socketcan --fake-can std must STOP
+  (a real slcan adapter gives no error frames; that line tries the code path)
   python3 hip_rs06_test.py --fake-kt 1.09         agrees at 0x303d: 4 A
   python3 hip_rs06_test.py --fake-kt int:-5 --fake-kt2 1.09   agrees: 4 A
   python3 hip_rs06_test.py --fake-kt 1.09 --fake-kt2 nan      agrees: 4 A
@@ -76,6 +82,7 @@ RUN
   python3 hip_rs06_test.py --fake-kt none         no reply: 5 A (refuse too)
   python3 hip_rs06_test.py --fake-kt wrong        reply of another type: stops
   python3 hip_rs06_test.py --fake-nokeep          limits not kept: stops
+  python3 hip_rs06_test.py --fake-scale 1.6       scale far off: stops
   Real:
   python3 hip_rs06_test.py --real --adapter slcan --port /dev/ttyACM0 --lever 0.20
   python3 hip_rs06_test.py --real --adapter socketcan --port can0 --lever 0.20
@@ -102,7 +109,7 @@ import sys
 
 import robstride_bench
 
-BENCH_MIN = 12
+BENCH_MIN = 13
 if getattr(robstride_bench, "VERSION", 0) < BENCH_MIN:
     # Checked here, not only in robstride_checks.py, which an old folder lacks.
     print("STOPPED: hip_rs06_test.py needs robstride_bench.py version %d or "
@@ -114,7 +121,7 @@ from robstride_bench import Spec, main
 
 RS06 = Spec(
     name="RS06",
-    version="13",
+    version="14",
     bench_min=BENCH_MIN,
     # Manual frame ranges. Different from the RS03 (speed 20, torque 60).
     a_max=12.57, v_max=50.0, t_max=36.0, kp_max=5000.0, kd_max=100.0,
