@@ -1,0 +1,9 @@
+Motions for Instar's body.
+
+human-walk-045.json, human-walk-056.json, human-walk-065.json
+  One walking stride of a person, fitted to Instar's body (version 15): the same 0.60 m stride at three
+  timings, 0.45, 0.56 and 0.65 m/s. Source: CMU Graphics Lab Motion Capture Database, subject 07,
+  trials 07_04 and 07_05 (slow walk), seven strides averaged, left and right folded together.
+  Read from the BVH conversion of the database (B. Hahne, 2010).
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
