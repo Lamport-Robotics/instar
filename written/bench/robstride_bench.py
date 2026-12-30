@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Shared bench code for RobStride motors (RS03 knee, RS06 hip, RS00 arm).
-Version 9. Each motor's file holds its numbers in a Spec and calls main().
-Same folder: robstride_checks.py v3, robstride_fake.py v4 (dry runs),
+Version 10. Each motor's file holds its numbers in a Spec and calls main().
+Same folder: robstride_spec.py v1, robstride_checks.py v3, robstride_fake.py v4 (dry runs),
 can_adapter.py v2 (CANable). A version mismatch stops the run unsent.
-v9: the stop frame goes out even if the clear before it meets a bad frame.
-Limits written are read back. A Ctrl-C in the stop no longer hides the
-reason. Checks VERSION read first; import errors carry no folder path.
+v10: THE FENCE IS THIS CODE. In operation mode (run_mode 0, type 1) the
+motor makes tau + kp*(angle - its angle) + kd*(speed - its speed), so
+control() works out that whole sum at the last reported state, adds what
+kp gives for one loop step at twice the speed limit, and refuses the frame
+unsent if it is over the torque limit. The RS06 manual gives 0x7018 as the
+current limit of velocity and position modes and 0x700B without modes, so
+both are written and read back but not relied on; the current fence is
+advisory. Self test: python3 robstride_bound_test.py
 Torque constant rule: robstride_checks.py. No case loosens a limit.
 
 ADAPTER, named with --adapter: robstride-at (RobStride USB to CAN, CH340,
@@ -13,11 +18,10 @@ ADAPTER, named with --adapter: robstride-at (RobStride USB to CAN, CH340,
 python-can). WIRING (canable.io): CAN H, CAN L and GND; adapter GND to the
 motor supply's minus. TERMINATION: see the motor file's header.
 
-SOURCES: RobStride RS03, RS06, RS00 user manuals: 29-bit frames, 1 Mbps,
-bits 28-24 type, 15-8 host id or data, 7-0 motor id. Type 18 writes are lost
-at power off. AT framing is from open projects (dawnmainak/
-Robstride_Control_Gui, Robocopmark/daedalus-hil-emulator), NOT the maker;
-anything unexpected stops.
+SOURCES: RobStride RS03, RS06, RS00 user manuals (operation mode law and
+0x7018's modes read again 30 Dec): 29-bit frames, 1 Mbps, bits 28-24 type,
+15-8 host id or data, 7-0 motor id. Type 18 writes are lost at power off.
+AT framing is from open projects, NOT the maker; anything unexpected stops.
 """
 import math
 import os
@@ -26,52 +30,23 @@ import sys
 import time
 import traceback
 
-VERSION = 9
+VERSION = 10
 CHECKS_NEEDED = 3
+SPEC_NEEDED = 1
 
 
-class SpecError(Exception):
-    pass
+try:
+    # Spec moved out at v10 (size limit).
+    from robstride_spec import Spec, SpecError, VERSION as SPEC_VERSION
+except ImportError:
+    SPEC_VERSION = None
+if SPEC_VERSION != SPEC_NEEDED:
+    print("STOPPED: robstride_spec.py version %d is needed beside "
+          "robstride_bench.py, found %s. Nothing was sent." % (SPEC_NEEDED, SPEC_VERSION))
+    sys.exit(1)
 
 
-def _need(cond, msg):
-    # python -O skips asserts
-    if not cond:
-        raise SpecError(msg)
-
-
-class Spec:
-
-    def __init__(self, **kw):
-        self.kt_param = None   # no torque constant check unless the Spec asks
-        self.version = "?"
-        self.__dict__.update(kw)
-        k = self.kt_param
-        self.kt_params = tuple(k) if isinstance(k, (tuple, list)) else ((k,) if k else ())
-        _need(0 < self.torque_limit <= self.t_max, "torque limit outside manual range")
-        _need(0 < self.speed_limit <= self.v_max, "speed limit outside manual range")
-        _need(0 < self.kp_limit <= self.kp_max, "kp limit outside manual range")
-        _need(0 < self.kd_limit <= self.kd_max, "kd limit outside manual range")
-        _need(0 < self.hold_kd <= self.kd_limit, "hold kd above kd limit")
-        _need(0 < self.current_limit <= self.current_max, "current limit outside range")
-        _need(self.vbus_enable_max < self.vbus_stop < self.vbus_rated_max,
-              "bus voltage limits out of order")
-        _need(all(0 < t <= self.torque_limit for t in self.hold_torques),
-              "a hold torque is above the torque limit")
-        _need(list(self.hold_torques) == sorted(self.hold_torques),
-              "hold torques must rise, so a bad scale reading stops before a higher one")
-        if self.kt_params:
-            _need(len(set(self.kt_params)) == len(self.kt_params), "kt index twice")
-            _need(all(0 <= i <= 0xFFFF for i in self.kt_params), "kt index above 0xFFFF")
-            _need(self.kt_expected > 0, "kt_expected must be above 0")
-            _need(0 < self.kt_tol < 0.5, "kt_tol must be between 0 and 0.5")
-            _need(0 < self.current_limit_kt_ok <= self.current_limit,
-                  "lowered fence must not be above current_limit")
-            _need(self.torque_limit / self.kt_expected < self.current_limit_kt_ok,
-                  "lowered fence would block the torque limit")
-
-
-# ---- Shared, not model-specific -----------------------------------------
+# ---- Shared ----
 REPLY_TIMEOUT_S = 0.1    # a missing reply means stop
 LOOP_HZ = 50
 VBUS_EVERY = 10          # read VBUS every 10 control steps (5 per second)
@@ -171,6 +146,15 @@ class Bus:
         return None
 
 
+def torque_bound(sp, state, angle, vel, kp, kd, tau):
+    # (asked, motion), N m. asked: the operation mode law at the last state.
+    # motion: kp over one loop step at twice the speed limit, where a reply
+    # stops the test. A late loop adds more; the 1.5 x reply check is behind.
+    asked = tau + kp * (angle - state["angle"]) + kd * (vel - state["vel"])
+    motion = kp * 2.0 * sp.speed_limit / LOOP_HZ
+    return asked, motion
+
+
 class Motor:
     def __init__(self, bus, mid, sp):
         self.bus, self.id, self.sp = bus, mid, sp
@@ -206,7 +190,6 @@ class Motor:
         return s
 
     def read_raw(self, idx):
-        # The four value bytes of a type 17 reply, uninterpreted.
         self.bus.send(self._cid(T_READ), struct.pack("<HH", idx, 0))
         cid, d = self._expect(T_READ)
         if (cid >> 16) & 0xFF != 0:
@@ -262,8 +245,8 @@ class Motor:
         return s
 
     def stop(self):
-        # Returns only if a reply reports mode 0 (reset). The clear must not
-        # keep the stop frame from going out: what it meets is logged.
+        # Returns only on mode 0. A bad frame at the clear cannot keep the
+        # stop from going out.
         try:
             self.bus.clear()
         except Stop as e:
@@ -277,7 +260,7 @@ class Motor:
 
     def control(self, angle, vel, kp, kd, tau, origin):
         sp = self.sp
-        # Refuse, never clip.
+        # Refuse, never clip; all checks before sending.
         if abs(angle - origin) > sp.angle_limit + 1e-9:
             raise Stop("refused angle %.3f rad (limit +-%.2f from start)"
                        % (angle - origin, sp.angle_limit))
@@ -285,6 +268,13 @@ class Motor:
             raise Stop("refused vel %.2f / torque %.2f" % (vel, tau))
         if not (0 <= kp <= sp.kp_limit and 0 <= kd <= sp.kd_limit):
             raise Stop("refused gains kp %.1f kd %.1f" % (kp, kd))
+        if self.state is None or self.state["mode"] != MODE_RUN:
+            raise Stop("refused frame: no state read since enable")
+        asked, motion = torque_bound(sp, self.state, angle, vel, kp, kd, tau)
+        if not abs(asked) + motion <= sp.torque_limit:
+            raise Stop("refused frame: asks %+.2f N m at the last state (+%.2f "
+                       "for motion), limit %.1f N m. Nothing sent."
+                       % (asked, motion, sp.torque_limit))
         cid = (T_CONTROL << 24) | (f2u(tau, -sp.t_max, sp.t_max) << 8) | self.id
         d = struct.pack(">HHHH", f2u(angle, -sp.a_max, sp.a_max),
                         f2u(vel, -sp.v_max, sp.v_max),
@@ -366,8 +356,7 @@ def stop_and_disarm(m):
 
 
 def final_stop(m):
-    # Two tries; BaseException so a Ctrl-C here does not skip the second
-    # try or the closing line. True if a Ctrl-C was caught.
+    # Two tries, a Ctrl-C caught too. True if one was.
     interrupted = False
     for attempt in (1, 2):
         try:
@@ -389,7 +378,8 @@ def test(args, sp, port, rc):
     log("motor model %s. mode: %s. adapter: %s"
         % (sp.name, "REAL motor on " + args.port if args.real else "DRY RUN, pretend motor",
            args.adapter or "pretend, AT frames"))
-    log("limits: torque %.1f N m, speed %.2f rad/s, angle +-%.2f rad, current %.1f A, "
+    log("limits: torque %.1f N m (whole frame), speed %.2f rad/s, "
+        "angle +-%.2f rad, current %.1f A (advisory), "
         "enable at %.0f..%.0f V, stop above %.0f V"
         % (sp.torque_limit, sp.speed_limit, sp.angle_limit, sp.current_limit,
            sp.vbus_enable_min, sp.vbus_enable_max, sp.vbus_stop))
@@ -426,13 +416,18 @@ def test(args, sp, port, rc):
                 + [origin + sp.angle_limit * i / steps for i in range(steps, -1, -1)]
                 + [origin] * LOOP_HZ)
         s = None
+        most = 0.0
         for i in range(len(path)):
+            asked, motion = torque_bound(sp, m.state, path[i], 0.0, kp, kd, 0.0)
+            most = max(most, abs(asked) + motion)
             s = m.control(path[i], 0.0, kp, kd, 0.0, origin)
             if i % VBUS_EVERY == 0:
                 v = m.check_vbus_running()
-                log("cmd %+.4f rad | %s  vbus %.2f V" % (path[i], fmt(s), v))
+                log("cmd %+.4f rad, frame asks %+.2f N m | %s  vbus %.2f V"
+                    % (path[i], asked, fmt(s), v))
             time.sleep(1.0 / LOOP_HZ)
-        log("move done, error at end %.4f rad" % (s["angle"] - origin))
+        log("move done, error at end %.4f rad, largest bound %.2f N m"
+            % (s["angle"] - origin, most))
         stop_and_disarm(m)
 
         # ---- Torque test ----
@@ -451,14 +446,20 @@ def test(args, sp, port, rc):
             log("holding %.1f N m. Expected scale reading %.0f g at %.3f m. "
                 "READ THE SCALE NOW." % (tau, expected_g, args.lever))
             ramp, n = LOOP_HZ // 2, 6 * LOOP_HZ
+            most = 0.0
             for i in range(n):
                 t_i = max(0.0, tau * min(1.0, i / ramp, (n - 1 - i) / ramp))
+                asked, motion = torque_bound(sp, m.state, origin, 0.0, 0.0,
+                                             sp.hold_kd, t_i)
+                most = max(most, abs(asked) + motion)
                 s = m.control(origin, 0.0, 0.0, sp.hold_kd, t_i, origin)
                 if i % VBUS_EVERY == 0:
                     v = m.check_vbus_running()
                     if i % 25 == 0:
-                        log("cmd torque %+.2f N m | %s  vbus %.2f V" % (t_i, fmt(s), v))
+                        log("cmd torque %+.2f N m, frame asks %+.2f | %s  vbus %.2f V"
+                            % (t_i, asked, fmt(s), v))
                 time.sleep(1.0 / LOOP_HZ)
+            log("hold %.1f N m: largest bound %.2f N m" % (tau, most))
             stop_and_disarm(m)
             if args.real:
                 try:
@@ -487,7 +488,6 @@ def test(args, sp, port, rc):
         finally:
             port.close()
         if interrupted:
-            # The Ctrl-C replaces the reason; log the reason first.
             if cause is not None and not isinstance(cause, KeyboardInterrupt):
                 log("the test was stopping for: %s %s" % (type(cause).__name__, cause))
             raise KeyboardInterrupt
@@ -504,8 +504,7 @@ def main(sp, log_prefix):
     global LOG
     p = argparse.ArgumentParser()
     p.add_argument("--real", action="store_true")
-    # No default: AT bytes sent to a CANable, or slcan to RobStride's
-    # adapter, are garbage on the bus. The person running it must say which.
+    # No default: the wrong framing is garbage on the bus.
     p.add_argument("--adapter", choices=ADAPTERS, default=None)
     p.add_argument("--port", default=None, help="/dev/ttyUSB0, /dev/ttyACM0, can0")
     p.add_argument("--lever", type=float, default=0.20, help="lever arm, m")

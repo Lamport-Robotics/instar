@@ -1,30 +1,35 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS03 knee motor. Version 8.
+"""First bench test of one RobStride RS03 knee motor. Version 9.
 
 Find the motor, read its state, check the bus voltage, enable with the CAN
 timeout armed, turn slowly +0.3 rad and back, hold 0.5, 1.0 and 2.0 N m
 against a lever on a scale, disable. Framing and safety checks are in
-robstride_bench.py (version 8 or later); this file holds only RS03 numbers.
+robstride_bench.py (version 10 or later); this file holds only RS03 numbers.
 
-VERSION 8 (29 Dec): brought to the shared code v8, as the hip test v8 is.
-The Spec now names its own version and the shared version it needs
-(bench_min=8), so the run stops before sending if the files beside it do
-not match. Header: three wires, the termination steps for every meter
-reading, the file list. The torque constant is still read at 0x303c only:
-the maker's RS03 table has Kt_Nm/Amp there and an int16 angle at 0x3047
-(see version 6, below). Every number in the Spec is as in version 7.
-VERSION 6: 0x303c, not 0x3047, read from the maker's RS03 manual rows.
+VERSION 9 (30 Dec): brought to the shared code v10, as the hip test v11 is.
+The shared code now refuses, unsent, any frame whose whole torque (tau +
+kp x angle error + kd x speed error at the last reported state, plus what
+kp gives over one loop step at twice the speed limit) is over the 3 N m
+limit. The test runs in operation control mode (run_mode 0). The RS06
+manual lists 0x7018 limit_cur as the current limit of velocity and position
+modes; I have not read the same line in the RS03 manual separately, so the
+current fence here is called advisory, as on the hip: written, read back,
+not relied on. BENCH_MIN 10, checked in this file before anything else.
+Every limit in the Spec is as in version 8.
+VERSION 8: Spec names its version and bench_min. VERSION 6: 0x303c, not
+0x3047, read from the maker's RS03 manual rows.
 
-TORQUE CONSTANT CHECK (robstride_checks.py v2), while disabled. 0x303c
+TORQUE CONSTANT CHECK (robstride_checks.py v3), while disabled. 0x303c
 within 10 % of 2.36 N m/A: the current fence goes 5 A -> 2 A (about 4.7 N m;
 3 N m needs 1.27 A, 1.41 A at -10 %). A whole number, 0, no reply or a
 refusal: 5 A stays, logged. A float in 0.01..100 that is far off, or nan
 or inf: STOPS with the motor disabled. A value near 0.26 would suggest the
 constant is before the 9:1 gear. No case loosens a limit.
 
-NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v8,
-robstride_checks.py v2, robstride_fake.py v3 (dry runs), can_adapter.py v2
-(CANable). Adapter, one of (no default; wrong framing is garbage on the bus):
+NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v10,
+robstride_spec.py v1, robstride_bound_test.py v1, robstride_checks.py v3,
+robstride_fake.py v4 (dry runs), can_adapter.py v2 (CANable).
+Adapter, one of (no default; wrong framing is garbage on the bus):
 - CANable, slcan firmware: --adapter slcan --port /dev/ttyACM0 (Linux) or
   /dev/cu.usbmodemXXXX (Mac). python-can and pyserial.
 - CANable, candleLight firmware, Linux: ip link set can0 up type can
@@ -52,6 +57,7 @@ switch (canable.io). Whether the RS03 has its own is not known.
   output, free to swing +-0.3 rad (about 17 deg). Hands clear when enabled.
 
 RUN
+  python3 robstride_bound_test.py                 self test of the torque bound
   python3 knee_rs03_test.py                       dry run (default)
   python3 knee_rs03_test.py --adapter slcan       dry run, CANable code
   python3 knee_rs03_test.py --fake-kt 2.36        agrees: 2 A
@@ -60,6 +66,7 @@ RUN
   python3 knee_rs03_test.py --fake-kt nan         stops (also inf)
   python3 knee_rs03_test.py --fake-kt none        no reply: 5 A (also refuse)
   python3 knee_rs03_test.py --fake-kt wrong       reply of another type: stops
+  python3 knee_rs03_test.py --fake-nokeep         limits not kept: stops
   Real:
   python3 knee_rs03_test.py --real --adapter slcan --port /dev/ttyACM0 --lever 0.20
   python3 knee_rs03_test.py --real --adapter socketcan --port can0 --lever 0.20
@@ -75,25 +82,37 @@ position +-4 pi rad, speed +-20 rad/s, torque +-60 N m, Kp 0..5000,
 Kd 0..100. Feedback temperature is value / 10 = deg C.
 OPEN: the manual's type 17 list holds only 0x70xx indexes; 0x303c may not
 be answered at all, which is why no reply is soft.
+OPEN: which modes obey 0x7018 and 0x700B on the RS03, not read on its page.
 """
+import sys
+
+import robstride_bench
+
+BENCH_MIN = 10
+if getattr(robstride_bench, "VERSION", 0) < BENCH_MIN:
+    # Checked here, not only in robstride_checks.py, which an old folder lacks.
+    print("STOPPED: knee_rs03_test.py needs robstride_bench.py version %d or "
+          "later, found %s. Nothing was sent."
+          % (BENCH_MIN, getattr(robstride_bench, "VERSION", "none")))
+    sys.exit(1)
+
 from robstride_bench import Spec, main
 
 RS03 = Spec(
     name="RS03",
-    version="8",
-    bench_min=8,
+    version="9",
+    bench_min=BENCH_MIN,
     # Manual frame ranges.
     a_max=12.57, v_max=20.0, t_max=60.0, kp_max=5000.0, kd_max=100.0,
     current_max=43.0,
     # Test limits, unchanged since version 3.
-    torque_limit=3.0,    # 5% of 60 N m; a lever and scale can show it.
+    torque_limit=3.0,    # 5% of 60 N m, whole frame (tau + kp, kd terms).
     speed_limit=0.5,     # slow to watch; little braking energy into a
                          # supply that cannot absorb it.
     angle_limit=0.3,     # from where the motor is at start, about 17 deg.
     kp_limit=10.0, kd_limit=2.0,
     hold_kd=2.0,         # slipped lever at 2 N m settles near 1 rad/s.
-    # Second fence, behind the 3 N m torque limit, when the constant is
-    # unknown. 3 N m / 2.36 = 1.27 A.
+    # Advisory in operation mode (see VERSION 9). 3 N m / 2.36 = 1.27 A.
     current_limit=5.0,
     kt_param=0x303c,     # maker's RS03 table; 0x3047 there is an int16 angle.
     kt_expected=2.36,    # N m per A rms, RS03 manual, at the output.

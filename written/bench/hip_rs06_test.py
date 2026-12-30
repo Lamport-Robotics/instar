@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS06 hip motor. Version 9.
+"""First bench test of one RobStride RS06 hip motor. Version 10.
 
 Find the motor, read its state, check the bus voltage, enable with the CAN
 timeout armed, turn slowly +0.3 rad and back, hold three small torques
 against a lever on a scale, disable. Framing and safety checks are in
-robstride_bench.py (version 9 or later); this file holds only RS06 numbers.
+robstride_bench.py (version 10 or later); this file holds only RS06 numbers.
 
-VERSION 9 (review of v8, 29 Dec): this file reads robstride_bench.py's
-VERSION itself and stops unsent below 9, so an old shared file cannot run
-it by an old rule. The motor's own limits are read back after writing. The
+VERSION 10 (30 Dec): needs robstride_bench.py v10, which refuses any frame
+whose whole torque, tau + kp x angle error + kd x speed error at the last
+reported state, is over the 3 N m limit. The test runs in operation control
+mode (run_mode 0). The RS06 manual lists 0x7018 limit_cur as the current
+limit of velocity and position modes, so the current fence below is
+advisory here: written, read back, not relied on. Limits unchanged.
+VERSION 9: reads robstride_bench.py's VERSION itself and stops unsent
+below the minimum. The motor's own limits are read back after writing. The
 torque constant is read at both indexes the two copies of the manual give,
 0x303d (maker's copy) and 0x3047 (reseller's copy), bytes logged. RULE: if
 either reads within 10 % of 1.09 N m/A (0.981 to 1.199), the fence goes
@@ -19,8 +24,8 @@ silence or a refusal keeps 5 A. A reply of another type always STOPS.
 A parameter that happens to hold 1.0 passes for the constant; the cost is
 the lower fence, not a looser one.
 
-NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v9,
-robstride_checks.py v3, robstride_fake.py v4 (dry runs), can_adapter.py v2
+NEEDS: Python 3.8+. In one folder: this file, robstride_bench.py v10,
+robstride_spec.py v1, robstride_bound_test.py v1, robstride_checks.py v3, robstride_fake.py v4 (dry runs), can_adapter.py v2
 (CANable). Adapter, one of (no default; wrong framing is garbage on the bus):
 - CANable, slcan firmware: --adapter slcan --port /dev/ttyACM0 (Linux) or
   /dev/cu.usbmodemXXXX (Mac). python-can and pyserial.
@@ -48,6 +53,7 @@ switch (canable.io). Whether the RS06 has its own is not known.
   output, free to swing +-0.3 rad (about 17 deg). Hands clear when enabled.
 
 RUN
+  python3 robstride_bound_test.py                 self test of the torque bound
   python3 hip_rs06_test.py                        dry run (default)
   python3 hip_rs06_test.py --adapter slcan        dry run, CANable code
   python3 hip_rs06_test.py --fake-kt 1.09         agrees at 0x303d: 4 A
@@ -71,12 +77,10 @@ torque +-36 N m, position +-12.57 rad. 0x700B limit_torque 0..36 N m,
 0x7018 limit_cur 0..57 A, 0x701C VBUS. Torque constant 1.09 N m/Arms; back
 EMF 7.6 Vrms/krpm gives sqrt(3) x 7.6 / 104.7 x 9 = 1.13 at the output, 4 %
 from 1.09, so 1.09 is at the output. 36 / 1.09 = 33 A, inside 57 A.
-OPEN: whether limit_cur counts A rms or phase current amplitude. If rms,
-4 A is about 4.4 N m. If amplitude, 4 A is 2.83 A rms, about 3.1 N m at
-1.09 and 2.8 N m at 0.981, under the 3 N m limit at the window's low edge.
-The holds end at 2 N m, 2.59 A rms at 1.09 (3.66 A amplitude), under 4 A
-either way, so this test is safe in both readings; it decides what the
-fence is worth in later, higher steps. To read in the manual before them.
+Read again 30 Dec (RobStride/Product_Information, RS06 manual): 0x7018 is
+the current limit of velocity and position modes; 0x700B's modes are not
+stated. limit_cur 0..57 A, read as phase current amplitude, the tighter
+reading; no page writes "peak" beside 0x7018 itself.
 OPEN: the manual's type 17 list holds only 0x70xx indexes; 0x303d or
 0x3047 may not be answered at all, which is why no reply is soft.
 OPEN: what the reseller's copy has at 0x303d was not read again.
@@ -86,7 +90,7 @@ import sys
 
 import robstride_bench
 
-BENCH_MIN = 9
+BENCH_MIN = 10
 if getattr(robstride_bench, "VERSION", 0) < BENCH_MIN:
     # Checked here, not only in robstride_checks.py, which an old folder lacks.
     print("STOPPED: hip_rs06_test.py needs robstride_bench.py version %d or "
@@ -98,27 +102,26 @@ from robstride_bench import Spec, main
 
 RS06 = Spec(
     name="RS06",
-    version="9",
+    version="10",
     bench_min=BENCH_MIN,
     # Manual frame ranges. Different from the RS03 (speed 20, torque 60).
     a_max=12.57, v_max=50.0, t_max=36.0, kp_max=5000.0, kd_max=100.0,
     current_max=57.0,
     # Test limits: the knee's first-test limits, kept the same on purpose.
-    torque_limit=3.0,    # 8% of 36 N m; a lever and scale can show it.
+    torque_limit=3.0,    # 8% of 36 N m, whole frame (tau + kp, kd terms).
     speed_limit=0.5,     # slow to watch; little braking energy into a
                          # supply that cannot absorb it.
     angle_limit=0.3,     # from where the motor is at start, about 17 deg.
     kp_limit=10.0, kd_limit=2.0,
     hold_kd=2.0,         # slipped lever at 2 N m settles near 1 rad/s.
-    # Second fence, behind the 3 N m torque limit, when the constant is
-    # unknown. 3 N m / 1.09 = 2.75 A rms.
+    # Advisory in operation mode (see VERSION 10). 3 N m / 1.09 = 2.75 A rms.
     current_limit=5.0,
     # 0x303d: maker's copy. 0x3047: reseller's copy (an int16 angle in the
     # maker's). Both read, both logged.
     kt_param=(0x303d, 0x3047),
     kt_expected=1.09,    # N m per A rms, RS06 manual, at the output.
     kt_tol=0.10,         # 10 %: a wrong reading or a gear factor is far outside.
-    current_limit_kt_ok=4.0,   # see OPEN on limit_cur units above.
+    current_limit_kt_ok=4.0,
     hold_torques=(0.5, 1.0, 2.0),
     # Fixed 48 V supply, so a reading far from 48 is wrong.
     vbus_enable_min=42.0, vbus_enable_max=52.0,
