@@ -1,4 +1,4 @@
-"""CANable (or any python-can adapter) for the RobStride bench code. Version 2.
+"""CANable (or any python-can adapter) for the RobStride bench code. Version 3.
 
 robstride_bench.py was written for RobStride's own USB to CAN adapter,
 which takes "AT" serial frames (from open projects, not the maker). A
@@ -9,46 +9,61 @@ robstride_bench like a serial port carrying AT frames: each AT frame it is
 given becomes one 29-bit CAN frame, and each CAN frame that comes back is
 turned into one AT frame. Nothing in the motor protocol changes here.
 
-v2 (review of v1): VERSION for the run header. Frames thrown away when the
-bench code clears the input are now logged (id and data, the first 10 of
-each clear, then a count), and counted for the closing line. Any error
-while opening, sending or reading becomes a Stop with its text, so the run
-ends in STOPPED and the bench code's stop path runs. The header no longer
-says error frames stop the run on slcan: they cannot arrive there.
+v3 (review of v2, 29 Dec):
+- slcan: before python-can opens the port, this file asks the device on it
+  for its version ("V"), with pyserial, and writes the answer to the log.
+  No answer in 1 s stops the run with "is this the CANable?". The stock
+  CANable firmware answers V and nothing else (normaldotcom/canable-fw,
+  src/slcan.c, README, as read at Lamport for the review); what its line
+  looks like was not seen, so any printable line is taken and logged, and
+  the person reads it. OPEN: a real CANable's V line. What C and V do to a
+  device that is not a CANable is not known. C is sent first so the
+  channel is closed, the state python-can's own open starts from.
+- A clear that meets a bad frame now logs and counts what it had already
+  thrown away before it stops the run.
+- The closing line says "handed to python-can", not "sent". On slcan the
+  firmware repeats an unacknowledged frame and queues up to 28 more
+  (inc/can.h, src/can.c, per the review), so a frame handed over is not a
+  frame on the wire. On a dead bus the run still ends by a missing reply.
+- Self test: a recording bus that refuses any frame not 29-bit with 8
+  bytes, and checks of the arguments the bus is opened with (slcan at
+  1 Mbps, socketcan with none). The pretend bus used by --fake-can now
+  fires its fault after the motor has answered twice, not in the scan, and
+  also refuses a frame that is not 29-bit with 8 bytes.
 
 NEEDS: python-can (pip install python-can); pyserial too for slcan.
 - slcan (stock CANable firmware): --adapter slcan --port /dev/ttyACM0
-  (Linux), /dev/cu.usbmodemXXXX (Mac), COMx (Windows). Bit rate set here to
-  1 Mbps, the RobStride manuals' rate; python-can sends "S8" for it. Its
-  slcan code waits 2 s after opening the serial port before it is ready
-  (python-can slcan.py, _SLEEP_AFTER_SERIAL_OPEN), so a pause there is
-  normal.
+  (Linux), /dev/cu.usbmodemXXXX (Mac), COMx (Windows). Check the port name:
+  RobStride's own adapter and the servo adapter are serial ports too. Bit
+  rate set here to 1 Mbps, the RobStride manuals' rate; python-can sends
+  "S8" for it and waits 2 s after opening (_SLEEP_AFTER_SERIAL_OPEN).
 - candleLight firmware on Linux: the CANable is can0. Bring it up first:
     sudo ip link set can0 up type can bitrate 1000000
   then --adapter socketcan --port can0. robstride_bench reads the bit rate
-  back and stops if it is not 1 Mbps.
-OPEN: which firmware the CANable ordered for me arrives with. canable.io
-says CANables ship with slcan; a clone may differ. If no /dev/ttyACM device
-appears but can0 does, it is candleLight.
+  back and stops if it is not 1 Mbps. Frames left in can0's queue after a
+  run stay there until acknowledged or the link is taken down:
+    sudo ip link set can0 down
+OPEN: which firmware the CANable ordered for me arrives with.
 
-ERROR FRAMES. python-can's slcan reader (slcan.py, _recv_internal, read
-29 Dec 2026 at python-can.readthedocs.io, stable) has no path that makes an
-error frame: on slcan, wrong wiring, no termination or a wrong bit rate all
-look like silence, and silence is a missing reply, which stops the run.
-On socketcan, error frames reach a program only if it asks for them with
-an error filter; python-can's default was not checked. OPEN. So on either
-adapter the run must not count on seeing one. If one does arrive, it stops.
-Any other frame I do not understand also stops the run: a frame that is
-not 29-bit, a remote frame, or one with other than 8 data bytes.
+ERROR FRAMES. slcan: python-can's reader makes none, so wiring, termination
+or bit rate faults look like silence, and a missing reply stops the run.
+socketcan: python-can asks for every error class unless told not to
+(ignore_rx_error_frames False by default, socketcan.py, per the review),
+so they arrive, and one stops the run. Any frame that is not 29-bit, is a
+remote frame, or has other than 8 data bytes also stops the run.
+On slcan a clear can end with a frame still half arrived; the next read
+sees it, and the bench code's own reply checks judge it.
 The stub below is for dry runs and never touches hardware.
 """
 import time
 
-VERSION = 2
+VERSION = 3
 BITRATE = 1000000          # RobStride manuals: CAN 1 Mbps
 POLL_S = 0.01              # one wait per read; robstride_bench sets the reply timeout
 CLEAR_S = 0.05             # longest a clear drains a busy bus
 DROP_LINES = 10            # frames listed one by one per clear, then a count
+PROBE_BAUD = 115200        # the rate python-can's slcan opens the port at
+PROBE_S = 1.0              # how long to wait for the answer to V
 
 
 def _log(msg):
@@ -72,6 +87,8 @@ class CanPort:
     def write(self, b):
         from robstride_bench import at_decode
         can_id, d = at_decode(b)
+        if len(d) != 8:
+            raise _stop("AT frame with %d data bytes; nothing sent" % len(d))
         try:
             self.bus.send(self.Msg(arbitration_id=can_id, data=bytes(d),
                                    is_extended_id=True))
@@ -111,26 +128,7 @@ class CanPort:
         b, self.inbuf = self.inbuf[:n], self.inbuf[n:]
         return b
 
-    def reset_input_buffer(self):
-        # Every frame thrown away is logged, so a late or stray reply is seen.
-        from robstride_bench import at_decode
-        gone = []
-        while len(self.inbuf) >= 17:
-            gone.append(at_decode(self.inbuf[:17]))
-            self.inbuf = self.inbuf[17:]
-        part = len(self.inbuf)
-        self.inbuf = b""
-        end = time.monotonic() + CLEAR_S     # never spin forever on a busy bus
-        busy = False
-        while True:
-            if time.monotonic() >= end:
-                busy = True
-                break
-            m = self._recv(0)
-            if m is None:
-                break
-            self._check(m)       # an error frame stops the run here too
-            gone.append((m.arbitration_id, bytes(m.data)))
+    def _log_gone(self, gone, part, busy):
         for cid, d in gone[:DROP_LINES]:
             _log("dropped at clear: can id 0x%08X data %s" % (cid, bytes(d).hex()))
         if len(gone) > DROP_LINES:
@@ -141,8 +139,33 @@ class CanPort:
             _log("bus still busy after %.2f s of clearing" % CLEAR_S)
         self.dropped += len(gone)
 
+    def reset_input_buffer(self):
+        # Every frame thrown away is logged, also when the clear ends the run.
+        from robstride_bench import at_decode
+        gone = []
+        while len(self.inbuf) >= 17:
+            gone.append(at_decode(self.inbuf[:17]))
+            self.inbuf = self.inbuf[17:]
+        part = len(self.inbuf)
+        self.inbuf = b""
+        end = time.monotonic() + CLEAR_S     # never spin forever on a busy bus
+        busy = False
+        try:
+            while True:
+                if time.monotonic() >= end:
+                    busy = True
+                    break
+                m = self._recv(0)
+                if m is None:
+                    break
+                self._check(m)       # an error frame stops the run here too
+                gone.append((m.arbitration_id, bytes(m.data)))
+        finally:
+            self._log_gone(gone, part, busy)
+
     def close(self):
-        _log("can adapter %s: sent %d frames, received %d, dropped at clears %d"
+        _log("can adapter %s: handed to python-can %d frames (not proof they "
+             "reached the wire), received %d, dropped at clears %d"
              % (self.kind, self.sent, self.received, self.dropped))
         try:
             self.bus.shutdown()
@@ -150,7 +173,53 @@ class CanPort:
             _log("CAN shutdown failed: %s: %s" % (type(e).__name__, e))
 
 
-def open_port(kind, channel):
+def probe_slcan(channel, serial_mod=None):
+    """Ask the device on the port for its version before anything else.
+    Sends only the text C (close channel) and V (version). Returns the line."""
+    if serial_mod is None:
+        try:
+            import serial as serial_mod     # pyserial
+        except ImportError:
+            raise _stop("pyserial is not installed (pip install pyserial); "
+                        "nothing was sent")
+    try:
+        s = serial_mod.Serial(channel, PROBE_BAUD, timeout=0.05)
+    except Exception as e:
+        raise _stop("could not open %r to ask its version: %s: %s. Nothing was sent."
+                    % (channel, type(e).__name__, e))
+    try:
+        s.write(b"C\r")
+        time.sleep(0.05)
+        s.reset_input_buffer()
+        s.write(b"V\r")
+        buf, end = b"", time.monotonic() + PROBE_S
+        while time.monotonic() < end and b"\r" not in buf and b"\n" not in buf:
+            buf += s.read(64)
+    except Exception as e:
+        raise _stop("asking %r its version failed: %s: %s" % (channel, type(e).__name__, e))
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+    line = buf.replace(b"\r", b"\n").split(b"\n")[0].strip()
+    if not line:
+        raise _stop("no answer to V on %r in %.1f s: is this the CANable? Check "
+                    "the port name. No CAN frame was sent." % (channel, PROBE_S))
+    try:
+        text = line.decode("ascii")
+    except UnicodeDecodeError:
+        raise _stop("answer to V on %r is not text (%s): is this the CANable? "
+                    "No CAN frame was sent." % (channel, line[:32].hex()))
+    if not text.isprintable():
+        raise _stop("answer to V on %r is not printable: %r. No CAN frame was sent."
+                    % (channel, text[:40]))
+    _log("device on %s answers V with: %s  (read it: it should name a CANable "
+         "or slcan firmware)" % (channel, text[:80]))
+    return text
+
+
+def open_port(kind, channel, serial_mod=None):
     try:
         import can   # python-can
     except ImportError:
@@ -158,6 +227,8 @@ def open_port(kind, channel):
                     "nothing was sent")
     if kind not in ("slcan", "socketcan"):
         raise _stop("unknown adapter kind %r; nothing was sent" % kind)
+    if kind == "slcan":
+        probe_slcan(channel, serial_mod)
     try:
         if kind == "slcan":
             bus = can.Bus(interface="slcan", channel=channel, bitrate=BITRATE)
@@ -185,20 +256,24 @@ class StubMsg:
 class StubBus:
     """Turns CAN frames into the AT bytes the pretend motor reads, and back.
     fault: None, 'error' (an error frame comes back once), 'std' (an 11-bit
-    frame), 'short' (a 6-byte frame), to test that each stops the run.
-    A real slcan adapter never gives 'error'; it is here for socketcan."""
+    frame), 'short' (a 6-byte frame), to test that each stops the run. The
+    fault comes after the motor has answered twice, so after the scan.
+    A real slcan adapter never gives 'error'; it is here for socketcan.
+    Like a recording bus, it refuses a frame that is not 29-bit with 8 bytes."""
 
     def __init__(self, fake_motor, fault=None):
         self.m, self.fault, self.sent, self.given = fake_motor, fault, 0, 0
 
     def send(self, msg):
         from robstride_bench import at_encode
+        if not msg.is_extended_id or len(msg.data) != 8:
+            raise ValueError("stub bus: frame not 29-bit with 8 bytes")
         self.m.write(at_encode(msg.arbitration_id, msg.data))
         self.sent += 1
 
     def recv(self, timeout=None):
         from robstride_bench import at_decode
-        if self.fault and self.sent > 3:
+        if self.fault and self.given >= 2:
             f, self.fault = self.fault, None
             if f == "error":
                 return StubMsg(0, b"\0" * 8, is_error_frame=True)
@@ -230,27 +305,102 @@ def _selftest():
     from robstride_bench import Stop, at_encode
     ok = True
 
-    def expect_stop(label, fn, word):
+    def check(label, good, detail=""):
         nonlocal ok
+        ok &= bool(good)
+        print("%s %s %s" % ("ok  " if good else "FAIL", label, detail))
+
+    def expect_stop(label, fn, word):
         try:
             fn()
-            print("FAIL %s: no Stop" % label)
-            ok = False
+            check(label, False, ": no Stop")
         except Stop as e:
-            good = word in str(e)
-            ok &= good
-            print("%s %s: %s" % ("ok  " if good else "FAIL", label, e))
+            check(label, word in str(e), ": %s" % e)
+
+    class FakeSerial:
+        """A serial port that answers V with a set reply, and records writes."""
+        reply, opened, written = b"", [], []
+
+        def __init__(self, port, baud, timeout=None):
+            FakeSerial.opened.append((port, baud))
+            self.out = b""
+
+        def write(self, b):
+            FakeSerial.written.append(b)
+            if b == b"V\r":
+                self.out = FakeSerial.reply
+
+        def reset_input_buffer(self):
+            self.out = b""
+
+        def read(self, n):
+            b, self.out = self.out[:n], self.out[n:]
+            return b
+
+        def close(self):
+            pass
+    ser = types.ModuleType("serial")
+    ser.Serial = FakeSerial
+
+    opened = []
 
     class InitErr(Exception):
         pass
 
     def bad_bus(**kw):
         raise InitErr("port busy")
+
+    def rec_bus(**kw):
+        opened.append(kw)
+        return RecBus()
+
+    class RecBus:
+        """Records each frame and refuses one that is not 29-bit with 8 bytes."""
+        def __init__(self):
+            self.frames = []
+
+        def send(self, m):
+            if not m.is_extended_id or len(m.data) != 8:
+                raise ValueError("not 29-bit 8-byte")
+            self.frames.append(m)
+
+        def recv(self, timeout=None):
+            return None
+
+        def shutdown(self):
+            pass
+
     fake = types.ModuleType("can")
-    fake.Bus, fake.Message = bad_bus, StubMsg
+    fake.Message = StubMsg
     sys.modules["can"] = fake
-    expect_stop("init error", lambda: open_port("slcan", "/dev/none"), "could not open")
-    expect_stop("unknown kind", lambda: open_port("pcan", "x"), "unknown adapter")
+
+    fake.Bus = bad_bus
+    FakeSerial.reply = b"vSomething\r"
+    expect_stop("init error", lambda: open_port("slcan", "/dev/none", ser), "could not open")
+    expect_stop("unknown kind", lambda: open_port("pcan", "x", ser), "unknown adapter")
+
+    fake.Bus = rec_bus
+    FakeSerial.reply, FakeSerial.written = b"", []
+    expect_stop("silent port", lambda: open_port("slcan", "/dev/x", ser), "no answer to V")
+    check("silent port: only C and V written", FakeSerial.written == [b"C\r", b"V\r"],
+          repr(FakeSerial.written))
+    check("silent port: bus never opened", opened == [])
+    FakeSerial.reply = b"\xff\xfe\x00\r"
+    expect_stop("binary answer", lambda: open_port("slcan", "/dev/x", ser), "not text")
+    FakeSerial.reply = b"canable fw test\r"
+    p = open_port("slcan", "/dev/x", ser)
+    check("slcan opened at 1 Mbps", opened[-1] == dict(interface="slcan",
+          channel="/dev/x", bitrate=1000000), repr(opened[-1]))
+    check("probe at 115200", FakeSerial.opened[-1] == ("/dev/x", 115200))
+    p.write(at_encode(0x02007FFD, b"\1" * 8))
+    m = p.bus.frames[-1]
+    check("frame 29-bit, 8 bytes, id kept", m.is_extended_id and len(m.data) == 8
+          and m.arbitration_id == 0x02007FFD)
+    n = len(FakeSerial.opened)
+    open_port("socketcan", "can0", ser)
+    check("socketcan opened without bit rate", opened[-1] == dict(interface="socketcan",
+          channel="can0"), repr(opened[-1]))
+    check("socketcan not probed", len(FakeSerial.opened) == n)
 
     class Bus2:
         def __init__(self, frames, fail_send=False, fail_recv=False):
@@ -274,11 +424,20 @@ def _selftest():
     p = CanPort(Bus2([StubMsg(0x02007FFD, b"\2" * 8) for _ in range(12)]), StubMsg)
     p.inbuf = at_encode(0x02007FFD, b"\3" * 8) + b"AT"
     p.reset_input_buffer()
-    good = p.dropped == 13 and p.inbuf == b""
-    ok &= good
-    print("%s drop count: %d (want 13)" % ("ok  " if good else "FAIL", p.dropped))
+    check("drop count", p.dropped == 13 and p.inbuf == b"", "%d (want 13)" % p.dropped)
     p2 = CanPort(Bus2([StubMsg(0, b"\0" * 8, is_error_frame=True)]), StubMsg)
     expect_stop("error frame at clear", p2.reset_input_buffer, "error frame")
+    good3 = [StubMsg(0x02007FFD, b"\4" * 8) for _ in range(3)]
+    for bad in (StubMsg(0, b"\0" * 8, is_error_frame=True),
+                StubMsg(0x123, b"\0" * 8, is_extended_id=False),
+                StubMsg(0x02007F00, b"\0" * 6)):
+        p3 = CanPort(Bus2(good3 + [bad]), StubMsg)
+        p3.inbuf = at_encode(0x02007FFD, b"\5" * 8)
+        try:
+            p3.reset_input_buffer()
+            check("bad frame mid clear", False, ": no Stop")
+        except Stop:
+            check("bad frame mid clear: 4 counted", p3.dropped == 4, "%d" % p3.dropped)
     print("all checks pass" if ok else "SOME CHECKS FAILED")
     sys.exit(0 if ok else 1)
 
