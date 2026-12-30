@@ -1,0 +1,419 @@
+{
+ "4.2.0": {
+  "cap_0.4": {
+   "motion": "human-walk-056",
+   "motion_speed_mps": 0.5556,
+   "motion_stride_m": 0.6,
+   "motion_landings_per_s": 1.85,
+   "seconds": 20.0,
+   "fell_at_s": null,
+   "forward_m": 10.831,
+   "sideways_m": 0.083,
+   "speed_mps": 0.542,
+   "turned_deg": 3.8,
+   "height_m": 0.47,
+   "most_tilt_deg": 4.0,
+   "steps": 37,
+   "landings_per_s": 1.85,
+   "stride_m": 0.584,
+   "sole_clears_mm": {
+    "swings": 35,
+    "mean": 43.3,
+    "least": 42.6,
+    "most": 44.0
+   },
+   "sole_forward_while_touching_share": [
+    0.019,
+    0.02
+   ],
+   "sole_back_and_forth_while_touching_m": [
+    0.263,
+    0.263
+   ],
+   "sole_forward_m": [
+    10.521,
+    11.112
+   ],
+   "lowest_corner_slid_m": [
+    0.11,
+    0.088
+   ],
+   "sole_touching_share_of_time": [
+    0.665,
+    0.648
+   ],
+   "soles_as_the_motion_share": 0.957,
+   "rms_deg_from_motion": {
+    "hip_yaw": 0.4,
+    "hip_roll": 0.4,
+    "hip_pitch": 0.6,
+    "knee": 0.7,
+    "ankle_pitch": 0.7,
+    "ankle_roll": 0.6,
+    "waist": 0.7,
+    "shoulder_pitch": 1.0,
+    "shoulder_roll": 0.7,
+    "elbow": 0.8,
+    "wrist": 0.0,
+    "neck": 0.0
+   },
+   "like_the_motion_share": {
+    "angles": 0.992,
+    "speeds": 0.991,
+    "level": 0.985,
+    "facing": 0.998,
+    "height": 0.999,
+    "pace": 0.987,
+    "line": 0.837,
+    "reach": 0.993,
+    "soles": 0.98
+   },
+   "arm_against_own_leg": {
+    "left": -0.74,
+    "right": -0.78
+   },
+   "arm_swing_deg": {
+    "left": 33.1,
+    "right": 31.1
+   },
+   "furthest_correction_move_rad": {
+    "mean": 0.022,
+    "p99": 0.081,
+    "most": 0.082
+   },
+   "share_of_peak_torque": {
+    "hip_yaw": 0.188,
+    "hip_roll": 0.337,
+    "hip_pitch": 0.47,
+    "knee": 0.301,
+    "ankle_pitch": 0.4,
+    "ankle_roll": 0.397,
+    "waist": 0.135,
+    "shoulder_pitch": 0.144,
+    "shoulder_roll": 0.064,
+    "elbow": 0.091,
+    "wrist": 0.0,
+    "neck": 0.005
+   },
+   "share_of_no_load_speed": {
+    "hip_yaw": 0.019,
+    "hip_roll": 0.021,
+    "hip_pitch": 0.131,
+    "knee": 0.385,
+    "ankle_pitch": 0.164,
+    "ankle_roll": 0.052,
+    "waist": 0.021,
+    "shoulder_pitch": 0.072,
+    "shoulder_roll": 0.016,
+    "elbow": 0.045,
+    "wrist": 0.001,
+    "neck": 0.011
+   },
+   "share_of_peak_torque_after_first_tick": {
+    "hip_yaw": 0.146,
+    "hip_roll": 0.337,
+    "hip_pitch": 0.47,
+    "knee": 0.301,
+    "ankle_pitch": 0.4,
+    "ankle_roll": 0.298,
+    "waist": 0.117,
+    "shoulder_pitch": 0.144,
+    "shoulder_roll": 0.063,
+    "elbow": 0.087,
+    "wrist": 0.0,
+    "neck": 0.005
+   },
+   "driven": [
+    "ankle_pitch",
+    "ankle_roll",
+    "elbow",
+    "hip_pitch",
+    "hip_roll",
+    "hip_yaw",
+    "knee",
+    "shoulder_pitch",
+    "shoulder_roll",
+    "waist"
+   ],
+   "knees_and_ankles_held_to": 0.4,
+   "margin": 0.4,
+   "share_of_time_past_margin": {
+    "hip_yaw": 0.0,
+    "hip_roll": 0.0,
+    "hip_pitch": 0.016,
+    "knee": 0.0,
+    "ankle_pitch": 0.0,
+    "ankle_roll": 0.0,
+    "waist": 0.0,
+    "shoulder_pitch": 0.0,
+    "shoulder_roll": 0.0,
+    "elbow": 0.0,
+    "wrist": 0.0,
+    "neck": 0.0
+   },
+   "longest_s_past_margin": {
+    "hip_yaw": 0.0,
+    "hip_roll": 0.0,
+    "hip_pitch": 0.04,
+    "knee": 0.0,
+    "ankle_pitch": 0.0,
+    "ankle_roll": 0.0,
+    "waist": 0.0,
+    "shoulder_pitch": 0.0,
+    "shoulder_roll": 0.0,
+    "elbow": 0.0,
+    "wrist": 0.0,
+    "neck": 0.0
+   },
+   "touched_s": {}
+  },
+  "cap_0.4_more": {
+   "mujoco": "4.2.0",
+   "cap": 0.4,
+   "fell_at_s": null,
+   "least_gap_hand_to_own_thigh_mm": {
+    "l": 78.5,
+    "r": 80.2
+   },
+   "lean_forward_deg": {
+    "mean": 1.99,
+    "least": -0.07,
+    "most": 3.05
+   },
+   "lean_sideways_deg": {
+    "mean": -0.14,
+    "least": -2.67,
+    "most": 2.37
+   },
+   "share_of_time_at_its_limit": {
+    "hip_yaw": 0.0,
+    "hip_roll": 0.0,
+    "hip_pitch": 0.0,
+    "knee": 0.0,
+    "ankle_pitch": 0.245,
+    "ankle_roll": 0.0,
+    "waist": 0.0,
+    "shoulder_pitch": 0.0,
+    "shoulder_roll": 0.0,
+    "elbow": 0.0,
+    "wrist": 0.0,
+    "neck": 0.0
+   },
+   "rms_share_of_peak_torque": {
+    "hip_yaw": 0.034,
+    "hip_roll": 0.175,
+    "hip_pitch": 0.169,
+    "knee": 0.118,
+    "ankle_pitch": 0.285,
+    "ankle_roll": 0.093,
+    "waist": 0.03,
+    "shoulder_pitch": 0.064,
+    "shoulder_roll": 0.033,
+    "elbow": 0.043,
+    "wrist": 0.0,
+    "neck": 0.001
+   },
+   "share_of_time_over_40_percent_of_peak": {
+    "hip_yaw": 0.0,
+    "hip_roll": 0.0,
+    "hip_pitch": 0.016,
+    "knee": 0.0,
+    "ankle_pitch": 0.0,
+    "ankle_roll": 0.0,
+    "waist": 0.0,
+    "shoulder_pitch": 0.0,
+    "shoulder_roll": 0.0,
+    "elbow": 0.0,
+    "wrist": 0.0,
+    "neck": 0.0
+   }
+  },
+  "cap_0.4_largest_0.2s_shove_n_it_stays_up_after": {
+   "from behind": {
+    "at_5.0s": 60,
+    "at_5.27s": 60
+   },
+   "from the front": {
+    "at_5.0s": 40,
+    "at_5.27s": 20
+   },
+   "from the right": {
+    "at_5.0s": 40,
+    "at_5.27s": 40
+   },
+   "from the left": {
+    "at_5.0s": 40,
+    "at_5.27s": 60
+   }
+  }
+ },
+ "3.17.0": {
+  "cap_0.4": {
+   "motion": "human-walk-056",
+   "motion_speed_mps": 0.5556,
+   "motion_stride_m": 0.6,
+   "motion_landings_per_s": 1.85,
+   "seconds": 20.0,
+   "fell_at_s": null,
+   "forward_m": 10.831,
+   "sideways_m": 0.083,
+   "speed_mps": 0.542,
+   "turned_deg": 3.8,
+   "height_m": 0.47,
+   "most_tilt_deg": 4.0,
+   "steps": 37,
+   "landings_per_s": 1.85,
+   "stride_m": 0.584,
+   "sole_clears_mm": {
+    "swings": 35,
+    "mean": 43.3,
+    "least": 42.6,
+    "most": 44.0
+   },
+   "sole_forward_while_touching_share": [
+    0.019,
+    0.02
+   ],
+   "sole_back_and_forth_while_touching_m": [
+    0.263,
+    0.263
+   ],
+   "sole_forward_m": [
+    10.521,
+    11.112
+   ],
+   "lowest_corner_slid_m": [
+    0.11,
+    0.088
+   ],
+   "sole_touching_share_of_time": [
+    0.665,
+    0.648
+   ],
+   "soles_as_the_motion_share": 0.957,
+   "rms_deg_from_motion": {
+    "hip_yaw": 0.4,
+    "hip_roll": 0.4,
+    "hip_pitch": 0.6,
+    "knee": 0.7,
+    "ankle_pitch": 0.7,
+    "ankle_roll": 0.6,
+    "waist": 0.7,
+    "shoulder_pitch": 1.0,
+    "shoulder_roll": 0.7,
+    "elbow": 0.8,
+    "wrist": 0.0,
+    "neck": 0.0
+   },
+   "like_the_motion_share": {
+    "angles": 0.992,
+    "speeds": 0.991,
+    "level": 0.985,
+    "facing": 0.998,
+    "height": 0.999,
+    "pace": 0.987,
+    "line": 0.837,
+    "reach": 0.993,
+    "soles": 0.98
+   },
+   "arm_against_own_leg": {
+    "left": -0.74,
+    "right": -0.78
+   },
+   "arm_swing_deg": {
+    "left": 33.1,
+    "right": 31.1
+   },
+   "furthest_correction_move_rad": {
+    "mean": 0.022,
+    "p99": 0.081,
+    "most": 0.082
+   },
+   "share_of_peak_torque": {
+    "hip_yaw": 0.188,
+    "hip_roll": 0.337,
+    "hip_pitch": 0.47,
+    "knee": 0.301,
+    "ankle_pitch": 0.4,
+    "ankle_roll": 0.397,
+    "waist": 0.135,
+    "shoulder_pitch": 0.144,
+    "shoulder_roll": 0.064,
+    "elbow": 0.091,
+    "wrist": 0.0,
+    "neck": 0.005
+   },
+   "share_of_no_load_speed": {
+    "hip_yaw": 0.019,
+    "hip_roll": 0.021,
+    "hip_pitch": 0.131,
+    "knee": 0.385,
+    "ankle_pitch": 0.164,
+    "ankle_roll": 0.052,
+    "waist": 0.021,
+    "shoulder_pitch": 0.072,
+    "shoulder_roll": 0.016,
+    "elbow": 0.045,
+    "wrist": 0.001,
+    "neck": 0.011
+   },
+   "share_of_peak_torque_after_first_tick": {
+    "hip_yaw": 0.146,
+    "hip_roll": 0.337,
+    "hip_pitch": 0.47,
+    "knee": 0.301,
+    "ankle_pitch": 0.4,
+    "ankle_roll": 0.298,
+    "waist": 0.117,
+    "shoulder_pitch": 0.144,
+    "shoulder_roll": 0.063,
+    "elbow": 0.087,
+    "wrist": 0.0,
+    "neck": 0.005
+   },
+   "driven": [
+    "ankle_pitch",
+    "ankle_roll",
+    "elbow",
+    "hip_pitch",
+    "hip_roll",
+    "hip_yaw",
+    "knee",
+    "shoulder_pitch",
+    "shoulder_roll",
+    "waist"
+   ],
+   "knees_and_ankles_held_to": 0.4,
+   "margin": 0.4,
+   "share_of_time_past_margin": {
+    "hip_yaw": 0.0,
+    "hip_roll": 0.0,
+    "hip_pitch": 0.016,
+    "knee": 0.0,
+    "ankle_pitch": 0.0,
+    "ankle_roll": 0.0,
+    "waist": 0.0,
+    "shoulder_pitch": 0.0,
+    "shoulder_roll": 0.0,
+    "elbow": 0.0,
+    "wrist": 0.0,
+    "neck": 0.0
+   },
+   "longest_s_past_margin": {
+    "hip_yaw": 0.0,
+    "hip_roll": 0.0,
+    "hip_pitch": 0.04,
+    "knee": 0.0,
+    "ankle_pitch": 0.0,
+    "ankle_roll": 0.0,
+    "waist": 0.0,
+    "shoulder_pitch": 0.0,
+    "shoulder_roll": 0.0,
+    "elbow": 0.0,
+    "wrist": 0.0,
+    "neck": 0.0
+   },
+   "touched_s": {}
+  }
+ }
+}
