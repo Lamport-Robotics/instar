@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS06 hip motor. Version 14.
+"""First bench test of one RobStride RS06 hip motor. Version 15.
 
 Find the motor, read its state, check the bus voltage, enable with the CAN
 timeout armed, turn slowly +0.3 rad and back, hold three small torques
 against a lever on a scale, disable. Framing and safety checks are in
 robstride_bench.py (version 13 or later); this file holds only RS06 numbers.
 
+VERSION 15 (31 Dec): header only. LEVER below answers the v14 review: the
+lever's own weight, which way + turns it, and where it rests before the
+first enable. No code, limit, range or index changed. BENCH_MIN stays 13.
 VERSION 14 (30 Dec): BENCH_MIN 12 -> 13. Shared code v13 checks that the
 move reached the angle it asked (within 0.05 rad) at the far end and at
 the end, so a lever held by a stop no longer passes as a move. Limits
@@ -61,10 +64,44 @@ switch (canable.io). Whether the RS06 has its own is not known.
     motor. Expect 60.
 - Supply: Mean Well LRS-150-48, fixed 48 V, 3.3 A. Fuse in the + lead,
   mains switch within reach, trim at factory. Manual: 48 V rated, 60 V most.
-- Clamping: motor bolted to the bench, rigid lever of known length on the
-  output, free to swing +-0.3 rad (about 17 deg). Hands clear when enabled.
-  The lever must swing freely in the move: one held short by more than
-  0.05 rad stops the test.
+- Clamping: motor bolted to the bench, shaft level, rigid lever of known
+  length on the output, free to swing +-0.3 rad (about 17 deg). Hands
+  clear when enabled. The lever must swing freely in the move: one held
+  short by more than 0.05 rad stops the test.
+
+LEVER (added in v15, from the v14 review)
+- Direction. + torque and + angle turn the lever END DOWNWARD. The holds
+  press the lever end down on the scale, so the scale sits under the end
+  and the lever is near level at the holds. The move also goes + first,
+  so it swings the same lever downward 0.3 rad and back.
+- Its own weight. In the move only kp 5 N m/rad holds the lever. A steady
+  load of L N m from the lever's own weight leaves it L / 5 rad low. The
+  move check allows 0.05 rad, which is 0.25 N m, and the motor's own
+  friction (OPEN in robstride_steps.py) uses part of that too. Past about
+  0.05 rad of sag the angle fence (0.3 + 0.05 rad from start) stops the
+  run near the far end of the move, with a 'beyond limit' line, before the
+  move check can ask about the lever. So:
+  RULE: the lever is BALANCED about the motor axis. Before fitting it, lay
+  it across a knife edge or a thin rod at the bore with any screws and the
+  pressing tip on it, and add a counterweight on the short side until it
+  balances. Out of balance at most 10 g at the tip of a 0.20 m lever, which
+  is 0.02 N m and 0.004 rad of sag. A balanced lever adds nothing to the
+  scale reading, so the scale is tared with nothing on it, as before.
+  Counterweight and tail must also be free to swing +-0.35 rad.
+- Where it rests before the first enable. Level, by hand, and let go: a
+  balanced lever stays where it is put, and the start angle is read from
+  that place. Nothing may touch the lever on either side at enable. A
+  lever resting on a block or on the scale on the + side (below the end)
+  is a held lever: the move is blocked and the test stops at the end of
+  the far hold. A lever hanging straight down starts 1.57 rad from the
+  scale and the first hold stops it.
+- The scale. It is not under the lever end during the move: the move goes
+  0.3 rad downward and the scale would block it. It goes under the end,
+  touching it with the lever level, before the holds. OPEN: whether the
+  program pauses and asks for the scale between the move and the first
+  hold has not been checked against robstride_steps.py v1 for this header.
+  Read the screen: do not put the scale in place unless asked, and if the
+  holds begin with no scale under the lever, press Ctrl-C.
 
 RUN
   python3 robstride_bound_test.py                 self test of the torque bound
@@ -121,7 +158,7 @@ from robstride_bench import Spec, main
 
 RS06 = Spec(
     name="RS06",
-    version="14",
+    version="15",
     bench_min=BENCH_MIN,
     # Manual frame ranges. Different from the RS03 (speed 20, torque 60).
     a_max=12.57, v_max=50.0, t_max=36.0, kp_max=5000.0, kd_max=100.0,

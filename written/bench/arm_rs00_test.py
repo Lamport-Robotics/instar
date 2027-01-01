@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 15.
+"""First bench test of one RobStride RS00 shoulder or elbow motor. Version 16.
 
 Find the motor, read its state, check the bus voltage, enable with the CAN
 timeout armed, turn slowly +0.3 rad and back, hold 0.25, 0.5 and 1.0 N m
@@ -7,6 +7,13 @@ against a lever on a scale, disable. Framing and safety checks are in
 robstride_bench.py (version 13 or later) and robstride_steps.py; this file
 holds only RS00 numbers.
 
+VERSION 16 (31 Dec): header only. LEVER below is the hip test v15's and
+knee test v14's section, from the hip v14 review: the lever's own weight,
+which way + turns it, where it rests before the first enable, and when the
+scale goes under it. The move uses kp 5 N m/rad here as on hip and knee,
+so the same sag rule holds; one added line says that on this motor the
+1.5 N m bound can stop a held lever before the move check does. No code,
+limit, range or index changed. BENCH_MIN stays 13.
 VERSION 15 (30 Dec): BENCH_MIN 12 -> 13, as the hip test v14. Shared code
 v13 checks that the move reached the angle it asked (within 0.05 rad) at
 the far end and at the end, so a lever held by a stop no longer passes;
@@ -77,11 +84,50 @@ switch (canable.io). Whether the RS00 has its own is not known.
 - Supply: Mean Well LRS-150-48, fixed 48 V, the same as hip and knee. The
   RS00 manual gives 24 to 60 V, rated 48 V. Fuse in the + lead, mains
   switch within reach, trim at factory.
-- Clamping: motor bolted to the bench, rigid lever of known length on the
-  output, free to swing +-0.3 rad (about 17 deg). Hands clear when enabled.
-  The RS00 is small (310 g): clamp it, do not hold it. The lever must
-  swing freely in the move: one held short by more than 0.05 rad stops
-  the test.
+- Clamping: motor bolted to the bench, shaft level, rigid lever of known
+  length on the output, free to swing +-0.3 rad (about 17 deg). Hands
+  clear when enabled. The RS00 is small (310 g): clamp it, do not hold it.
+  The lever must swing freely in the move: one held short by more than
+  0.05 rad stops the test.
+
+LEVER (added in v16, the hip test v15's and knee test v14's section)
+- Direction. + torque and + angle turn the lever END DOWNWARD. The holds
+  press the lever end down on the scale, so the scale sits under the end
+  and the lever is near level at the holds. The move also goes + first,
+  so it swings the same lever downward 0.3 rad and back.
+- Its own weight. In the move only kp 5 N m/rad holds the lever, the same
+  kp as on hip and knee (VERSION 11). A steady load of L N m from the
+  lever's own weight leaves it L / 5 rad low. The move check allows
+  0.05 rad, which is 0.25 N m, and the motor's own friction (OPEN in
+  robstride_steps.py) uses part of that too. Past about 0.05 rad of sag
+  the angle fence (0.3 + 0.05 rad from start) stops the run near the far
+  end of the move, with a 'beyond limit' line, before the move check can
+  ask about the lever. On this motor the whole-frame bound of 1.5 N m may
+  speak first: a lever held at the start, or held at the far end, is
+  refused there ('refused frame: asks +1.42 N m ...'), as the v12 and v13
+  reviews found, without the question about the lever. Either way: STOP,
+  and look at the lever. So:
+  RULE: the lever is BALANCED about the motor axis. Before fitting it, lay
+  it across a knife edge or a thin rod at the bore with any screws and the
+  pressing tip on it, and add a counterweight on the short side until it
+  balances. Out of balance at most 10 g at the tip of a 0.20 m lever, which
+  is 0.02 N m and 0.004 rad of sag. A balanced lever adds nothing to the
+  scale reading, so the scale is tared with nothing on it, as before.
+  Counterweight and tail must also be free to swing +-0.35 rad. Keep the
+  lever and counterweight light: the RS00 is the smallest motor here.
+- Where it rests before the first enable. Level, by hand, and let go: a
+  balanced lever stays where it is put, and the start angle is read from
+  that place. Nothing may touch the lever on either side at enable. A
+  lever resting on a block or on the scale on the + side (below the end)
+  is a held lever and the test stops in the move. A lever hanging
+  straight down starts 1.57 rad from the scale and the first hold stops it.
+- The scale. It is NOT under the lever end during the move: the move goes
+  0.3 rad downward and the scale would block it. robstride_steps.py v1
+  waits at the keyboard before every hold for "lever end on the scale on
+  the + side, scale zeroed, hands clear"; put the scale in place only
+  then. Its question before the move says only that the lever must be
+  free to swing: take the scale away before answering it. (A clearer
+  question there is planned for robstride_steps.py v2.)
 
 RUN
   python3 robstride_bound_test.py                 self test of the torque bound
@@ -144,7 +190,7 @@ from robstride_bench import Spec, main
 
 RS00 = Spec(
     name="RS00",
-    version="15",
+    version="16",
     bench_min=BENCH_MIN,
     # Manual frame ranges. Smaller than the RS06 (speed 50, torque 36).
     a_max=12.57, v_max=33.0, t_max=14.0, kp_max=500.0, kd_max=5.0,
