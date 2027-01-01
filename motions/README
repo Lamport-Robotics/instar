@@ -6,4 +6,21 @@ human-walk-045.json, human-walk-056.json, human-walk-065.json
   trials 07_04 and 07_05 (slow walk), seven strides averaged, left and right folded together.
   Read from the BVH conversion of the database (B. Hahne, 2010).
 
+human-strides-015-045.json
+  The same recorded stride as a file of strides for walking at an asked speed, with standing, starting and
+  stopping: the standing pose of version 15, then a stride that shortens with speed, 0.312 m every 2.08 s
+  at 0.15 m/s, 0.441 m every 1.47 s at 0.30 m/s and 0.54 m every 1.20 s at 0.45 m/s (step length over
+  step rate kept as in the 0.60 m stride at 0.556 m/s). Under 0.15 m/s it holds the slowest stride grown
+  a quarter, a half and three quarters of the way from standing, at the slowest stride's period.
+  Set for this body, not taken from the person:
+  - how far the hips go to each side, from a point mass at this body's height between its feet at each
+    stride's rate: 49, 38 and 31 mm (the person's sway scaled to this body is 29 mm at every rate);
+  - how far ahead the hips are carried: at each speed so that halfway through the time one foot is in
+    the air the centre of mass is 27 mm ahead of the planted ankle, where it is in the standing pose and
+    in human-walk-056;
+  - the hip joints no higher than in the standing pose;
+  - under 0.15 m/s a swinging sole clears the floor by its full 40 mm from half of the slowest stride
+    on.
+  Everything else as in human-walk-056. The file says the same under set_for_this_body.
+
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
