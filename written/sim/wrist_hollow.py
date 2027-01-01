@@ -1,16 +1,17 @@
-"""Hollow wrist layout, version 16.
+"""Hollow wrist layout, version 17.
 
-The hand turns on a hollow tube on the forearm's line, driven by the wrist
-servo through a gear pair; thumb lines and finger cables pass the bore.
+Hand on a hollow tube on the forearm's line, servo through a gear pair.
 
-v16: hub dowels checked at full stall too; four 4 x 6 DIN 6325 at 90 deg
-(Aspen ME397-4X6), crown in, flush outside. Pinion surface line. One pull,
-47.5 N. Gears: MISUMI GEFHB1.0-28-10-15-W8-H22, KHK SS1-20.
-Oldham, shell and elbow plate: sim/wrist_parts.py.
+v17: servo stub 8 mm (6 failed at stall, wrist_parts v2), cross pin 2.5.
+688 8x16x5 and 698 8x19x6 for 686 and 626, static
+474 and 667 N, lowest listed. Pinion bore 8 fits. Collar dowels
+3 mm at 7 mm radius (1.5 steel to the bore), holes 4.0 deep so 3.7 is in
+the disc. Collar and Oldham stall lines: sim/wrist_parts.py v3.
 
-OPEN: KHK backlash 0.08-0.18 mm not in the play check; pinion bore 8 and
-hub 16 x 10 vs 6 mm stub; dowel press and push-out; tube OD vs 15 H7.
-Nothing is printed, bought or measured.
+OPEN: KHK backlash 0.08-0.18 mm not in the play check; hub dowel press and
+push-out; tube OD vs 15 H7; a sold 3 x 8 DIN 6325 (page not opened); the
+disc's 6.2 hole was for a 6 mm stub: v17 assumes the stub ends flush with
+the collar's top (to be drawn). Nothing is printed, bought or measured.
 """
 import math
 
@@ -26,8 +27,10 @@ BRG_OD, BRG_W = 24.0, 5.0
 BRG_STATIC_N = 283 * 4.448
 BRG_RULE = 0.25
 SHOCK_RULE = 0.50
-STUB_D, STUB_BRG_OD, STUB_BRG_STATIC = 6.0, 13.0, 440.0
-UP_BRG_OD, UP_BRG_W, UP_BRG_STATIC = 19.0, 6.0, 201 * 4.448
+# 688: runstarbearing.com; 698-ZZ: usarollerchain.com
+STUB_D, STUB_BRG_OD, STUB_BRG_STATIC = 8.0, 16.0, 474.0
+UP_BRG_OD, UP_BRG_W, UP_BRG_STATIC = 19.0, 6.0, 667.0
+PINION_BORE = 8.0
 STEEL_E = 200000.0
 PRINT_ALLOW = 10.0
 WALL_CLEAR = 1.0
@@ -35,7 +38,7 @@ CLEAR = 0.5
 
 TUBE_OD, TUBE_ID = 15.0, 13.0
 TUBE_T = (TUBE_OD - TUBE_ID) / 2
-TUBE_YIELD = 145.0  # 6063-T5; THIS tube's temper not known
+TUBE_YIELD = 145.0  # 6063-T5; temper not known
 TUBE_ALLOW = 40.0
 BORE = TUBE_ID
 
@@ -47,34 +50,33 @@ CABLE_W, CABLE_T, N_CABLES = 3.0, 1.0, 4  # NOT measured
 MOD, Z_HAND, Z_SERVO, FACE = 1.0, 28, 20, 10.0
 FACE_MAX = 15.0
 PRESSURE = math.radians(20)
-S45C_YIELD = 345.0  # JIS minimum, normalised; the gears' real state unknown
+S45C_YIELD = 345.0  # JIS minimum, normalised; real state unknown
 SIGMA_ALLOW = S45C_YIELD / 2  # my rule: metal <= yield / 2
 LEWIS_Y = {20: 0.320, 28: 0.352}
 GEAR_BORE, GEAR_HUB_D, GEAR_HUB_L = 15.0, 22.0, 8.0  # code ...-15-W8-H22
 LOW_SPACER, UP_SPACER, SPACER_OD = 1.0, 4.0, 18.0  # steel rings; page not opened
 TUBE_END_FOREARM = 34.00  # forearm_layout v10 places the pin from this
-# KHK SS1-20: surface 0.33 N m (JGMA 402, 600 rpm, 1e7). Need <= 2 x; stall: bending.
+# KHK SS1-20: surface 0.33 N m (JGMA 402, 600 rpm, 1e7). Need <= 2 x.
 SURF_PINION = 0.33
 SURF_RULE = 2.0
-# KHK page: backlash 0.08 to 0.18 mm for the SS1-20 (definition not read)
 CAT_BACKLASH = (0.08, 0.18)
 
 # --- hub dowels (v16): four, through the gear's hub into round tube holes
 N_HUB_PINS = 4           # at 90 deg in one plane, the hub's middle
 PIN_D, PIN_L = 4.0, 6.0  # DIN 6325 4 x 6, a listed size (Aspen ME397-4X6)
-PIN_TIP_R = 5.0          # inner tip, 1.5 into the 13 mm bore; outer end flush
-TUBE_HOLE_CLEAR = 0.02   # tube hole 4.02: a slide, so the tube takes no press
+PIN_TIP_R = 5.0          # inner tip 1.5 into the bore
+TUBE_HOLE_CLEAR = 0.02   # tube hole 4.02: a slide
 LEAST_STEEL = 1.5
-# DIN 6325 ends (crown, step); 4 mm step 1.4 from a maker table, Aspen says 1.0
+# DIN 6325 ends (crown, step); 4 mm step 1.4 (maker table; Aspen 1.0)
 CH_3 = (0.45, 1.1)
 CH_4 = (0.6, 1.4)
 
-SERVO_PEAK = 2.94  # listed stall; this servo's own is NOT measured
+SERVO_PEAK = 2.94  # listed stall, not measured
 TORQUE_REG = 440
 TORQUE_LIMIT = TORQUE_REG / 1000
 SERVO_LIM = SERVO_PEAK * TORQUE_LIMIT
 SERVO_BACK, SERVO_FRONT, SERVO_FLANK = 10.2, 35.0, 12.4
-SERVO_ALONG, BOSS = 35.0, 1.2  # BOSS: under the case round the output; NOT measured
+SERVO_ALONG, BOSS = 35.0, 1.2  # BOSS not measured
 INNER_W_AT_SERVO = 46.43
 COVER_BEHIND, COVER_AHEAD = 15.5, 37.7
 CUT_DEPTH, CUT_ACROSS = 7.6, 6.7
@@ -92,7 +94,7 @@ HAND_KG, PAYLOAD_KG, HAND_ARM = 0.5, 1.0, 90.0
 IDLER_OD, IDLER_W = 11.0, 4.0
 IDLER_STATIC = 79 * 4.448
 FLANGE_OD, FLANGE_T = 12.4, 0.8
-T_STALL = 47.5  # the forearm's STALL_PULL (forearm v10), one figure for all
+T_STALL = 47.5  # forearm v10 STALL_PULL
 AXLE_D = 4.0
 BOSS_LEN = 3.0
 SIDE_GAP = 0.2
@@ -104,7 +106,6 @@ LINE_OFF = 18.3
 S_UP = 0.5  # the S stands 0.5 higher above the tube's end
 def s_geom(line_d):
     r_run = IDLER_OD / 2 + line_d / 2
-    # line leaves the lower idler at x = 0, away from its centre: centre at +x
     return LINE_OFF - r_run, +r_run, 2 * r_run
 UP_X, LO_X, DZ = s_geom(LINE_D)
 CENTRES = math.hypot(UP_X - LO_X, DZ)
@@ -112,7 +113,7 @@ S_HIGH = 2 * (IDLER_OD / 2 + LINE_D / 2) + FLANGE_OD
 
 # --- guide pin under the outer line: 1.5 x 5 DIN 6325
 GUIDE_D, GUIDE_L = 1.5, 5.0
-GUIDE_CROWN, GUIDE_STEP = 0.23, 0.59  # scaled from the 2 mm row (forearm review)
+GUIDE_CROWN, GUIDE_STEP = 0.23, 0.59  # scaled from the 2 mm row
 GUIDE_H = 36.25
 GUIDE_FROM = -1        # held in the tab on the -x side
 GUIDE_END_X = 0.70     # the crowned end
@@ -125,14 +126,16 @@ DOG_R = 7.0
 HORN_PIN_D, HORN_PIN_L = 3.0, 8.0
 HORN_PIN_SINK = 0.5
 LOW_R = 7.0
-COLLAR_PIN_D, COLLAR_PIN_L, COLLAR_PIN_IN = 4.0, 8.0, 4.5
+# v17: 3 mm (was 4) so 1.5 mm of steel stays to the 8 mm bore; holes 4.0 deep
+COLLAR_PIN_D, COLLAR_PIN_L, COLLAR_PIN_IN = 3.0, 8.0, 4.0
+N_COLLAR_PINS = 2
 DISC_T, DISC_D, DISC_HOLE = 4.0, 22.0, 6.2
 DOG_PLAY = 0.0
 FIT_PLAY_MAX = 0.02
 MU = 0.3
 GAP_D = 0.3
 COLLAR_T, COLLAR_D = 6.0, 21.0
-XPIN_D = 2.0
+XPIN_D = 2.5  # v17: was 2.0
 HORN_D = 19.95
 
 # --- stack, mm above the wrist joint
@@ -155,8 +158,8 @@ disc = (horn[0] - GAP_D - DISC_T, horn[0] - GAP_D)
 collar = (disc[0] - GAP_D - COLLAR_T, disc[0] - GAP_D)
 stub2 = (collar[0] - GAP_D - UP_BRG_W, collar[0] - GAP_D)
 lo_c = turn[0] + WALL_CLEAR + S_UP + FLANGE_OD / 2
-for n, (a, b) in (("6802 + 686", brg1), ("gear hub", hub), ("gear teeth", gear),
-                  ("6802", brg2), ("S", turn), ("  626 bridge", stub2),
+for n, (a, b) in (("6802 + 688", brg1), ("gear hub", hub), ("gear teeth", gear),
+                  ("6802", brg2), ("S", turn), ("  698 bridge", stub2),
                   ("  steel collar", collar), ("  Oldham disc", disc), ("  horn", horn),
                   ("wrist servo", servo), ("thumb pair", pair)):
     print(f"  {n:14s} {a:6.2f}-{b:6.2f}")
@@ -164,11 +167,12 @@ check("stack under measured section", top <= SECTION_TOP,
       f"top {top:.2f} of {SECTION_TOP}")
 check("tube's end where the forearm file has it", abs(brg2[1] - TUBE_END_FOREARM) < EPS,
       f"{brg2[1]:.2f}, forearm {TUBE_END_FOREARM:.2f}")
-check("626 bridge above the upper 6802", stub2[0] >= brg2[1] + 3.0,
+check("698 bridge above the upper 6802", stub2[0] >= brg2[1] + 3.0,
       f"from {stub2[0]:.2f}, 6802 to {brg2[1]:.2f}")
-check("spacers on inner ring only",
-      SPACER_OD <= GEAR_HUB_D and SPACER_OD < BRG_OD - 3.0,
-      f"{SPACER_OD} mm; does NOT test the inner ring")
+check("spacers on inner ring only", SPACER_OD <= GEAR_HUB_D and SPACER_OD < BRG_OD - 3.0,
+      f"{SPACER_OD} mm; inner ring not tested")
+check("pinion bore fits the stub", abs(PINION_BORE - STUB_D) < EPS,
+      f"bore {PINION_BORE}, stub {STUB_D}")
 
 check("lower idler centre on the spool side", LO_X > 0 and UP_X > LO_X,
       f"lower {LO_X:+.2f}, upper {UP_X:+.2f}, spool line {LINE_OFF:+.1f} mm")
@@ -209,19 +213,18 @@ check("gear hub to back cover", min(GEAR_BEHIND) - GEAR_HUB_D/2 >= WALL_CLEAR,
 flank = half - SERVO_FLANK - CHEEK
 check("channel beside servo", flank >= 5.0, f"{flank:.2f} mm after a {CHEEK} mm cheek")
 web = C - BRG_OD / 2 - STUB_BRG_OD / 2
-check("wall between 6802 and 686 seats, lower plate", web >= 3.0, f"{web:.1f} mm")
+check("wall between 6802 and 688 seats, lower plate", web >= 3.0, f"{web:.1f} mm")
 check("gear hub clear of servo stub", C - GEAR_HUB_D/2 - STUB_D/2 >= 2.0, f"{C - GEAR_HUB_D/2 - STUB_D/2:.1f} mm")
 check("face and hub within the maker's range", FACE <= FACE_MAX and GEAR_HUB_L <= 15 and 6 <= GEAR_BORE <= 18,
       f"face {FACE}, hub {GEAR_HUB_L} long, bore {GEAR_BORE}")
 check("steel round the tube in the gear's hub", (GEAR_HUB_D - GEAR_BORE) / 2 >= LEAST_STEEL,
       f"{(GEAR_HUB_D - GEAR_BORE)/2:.2f} mm")
 
-# --- Oldham dowels, DIN 6325, crown in the disc. Collar: blind holes, step in
-# first. Horn: pressed from the disc side, step first, to 0.5 under its face.
+# --- Oldham dowels, DIN 6325, crown in the disc; collar blind, horn 0.5 under face
 horn_in_disc = HORN_PIN_L - HORN_T - GAP_D + HORN_PIN_SINK
 coll_in_disc = COLLAR_PIN_L - COLLAR_PIN_IN - GAP_D
 OLDHAM = (("horn dowel 3 mm", HORN_PIN_D, horn_in_disc, CH_3[0]),
-          ("collar dowel 4 mm", COLLAR_PIN_D, coll_in_disc, CH_4[0]))
+          (f"collar dowel {COLLAR_PIN_D:.0f} mm", COLLAR_PIN_D, coll_in_disc, CH_3[0]))
 # servo torque at which the disc's slot reaches PRINT_ALLOW
 oldham_cap = min(PRINT_ALLOW * d * (e - ch) * 2 * DOG_R / 1000 for _, d, e, ch in OLDHAM)
 
@@ -269,7 +272,7 @@ lip_len = math.pi * (BRG_OD - 1.5)
 s_lip = 6 * (AXIAL_N / lip_len) * LIP_ARM / LIP**2
 check("lip under lower 6802 in bending", s_lip <= PRINT_ALLOW, f"{s_lip:.1f} MPa at {AXIAL_N:.0f} N")
 
-# --- servo stub: lower 686 in the 6802's plate, upper 626 in the bridge
+# --- servo stub: lower 688 in the 6802's plate, upper 698 in the bridge
 s_m1, s_m2 = sum(brg1)/2, sum(stub2)/2
 s_span = s_m2 - s_m1
 check("pinion between the stub's bearings", s_m1 < mg < s_m2,
@@ -289,18 +292,21 @@ for name, t_s, Ft, rule in cases:
     lo, hi = stub_loads(Ft, Fd)
     n = max(lo / STUB_BRG_STATIC, hi / UP_BRG_STATIC)
     check(f"stub bearings at {name}", n <= rule,
-          f"686 {lo:.0f} N, 626 {hi:.0f} N, {n:.1%} (rule {rule:.0%})")
+          f"688 {lo:.0f} N, 698 {hi:.0f} N, {n:.1%} (rule {rule:.0%})")
 lo_s, hi_s = stub_loads(F_stall, 2 * MU * pin_force(SERVO_PEAK, LOW_R))
-print(f"[info] full stall: 686 {lo_s/STUB_BRG_STATIC:.0%}, 626 {hi_s/UP_BRG_STATIC:.0%}")
+check("stub bearings at full stall, under their static load", max(lo_s / STUB_BRG_STATIC, hi_s / UP_BRG_STATIC) <= 1.0,
+      f"688 {lo_s/STUB_BRG_STATIC:.0%}, 698 {hi_s/UP_BRG_STATIC:.0%}")
 a, b = mg - s_m1, s_m2 - mg
 M_stub = F_lim * a * b / s_span
 s_stub = M_stub * 32 / (math.pi * STUB_D**3)
-check("6 mm steel stub bending at limit", s_stub <= 100, f"{s_stub:.0f} MPa")
+check(f"{STUB_D:.0f} mm steel stub bending at limit", s_stub <= 100, f"{s_stub:.0f} MPa")
+s_stub_st = F_stall * a * b / s_span * 32 / (math.pi * STUB_D**3)
+check(f"{STUB_D:.0f} mm steel stub bending at stall", s_stub_st <= 100, f"{s_stub_st:.0f} MPa")
 I_stub = math.pi * STUB_D**4 / 64
 defl = F_lim * a**2 * b**2 / (3 * STEEL_E * I_stub * s_span)
 check("stub bends at the pinion, at limit", defl <= 0.02, f"{defl*1000:.1f} um")
 _, hi_lim = stub_loads(F_lim, 2 * MU * pin_force(hand_cap / ratio, LOW_R))
-check("626 on the printed bridge, at limit", hi_lim / (UP_BRG_OD * UP_BRG_W) <= PRINT_ALLOW,
+check("698 on the printed bridge, at limit", hi_lim / (UP_BRG_OD * UP_BRG_W) <= PRINT_ALLOW,
       f"{hi_lim / (UP_BRG_OD * UP_BRG_W):.1f} MPa")
 
 # --- Oldham disc and its dowels (DIN 6325, crown in the disc)
@@ -323,7 +329,7 @@ rise = BOSS + HORN_PIN_SINK
 left = horn_in_disc - rise - CH_3[0]
 print(f"[open] horn dowels pressed; free, one rises {rise:.1f} mm, {left:.2f} mm full width left")
 reach = max(C + DISC_D / 2, C + COLLAR_D / 2, C + UP_BRG_OD / 2 + 1.5)
-check("disc, collar and 626 seat clear of front wall", min(DOG_AHEAD) - reach >= WALL_CLEAR,
+check("disc, collar and 698 seat clear of front wall", min(DOG_AHEAD) - reach >= WALL_CLEAR,
       f"{min(DOG_AHEAD) - reach:.2f} mm air")
 
 # --- hub dowels, four, at limit AND stall (nothing else stops a stall)
@@ -338,7 +344,7 @@ wall_in = math.sqrt((BORE / 2)**2 - side**2)
 wall_out = math.sqrt((TUBE_OD / 2)**2 - side**2)
 bear_c = max(0.0, wall_out - max(PIN_TIP_R + CH_4[0], wall_in))
 bear_s = max(0.0, wall_out - max(PIN_TIP_R + CH_4[1], wall_in))
-print(f"  (step inward would leave {bear_s:.2f} mm on the tube wall, crown {bear_c:.2f}: crown inward)")
+print(f"  (step in leaves {bear_s:.2f} mm on the tube wall, crown {bear_c:.2f}: crown in)")
 hold = GEAR_HUB_D / 2 - TUBE_OD / 2
 for case, t_hand in (("limit", hand_cap), ("stall", SERVO_PEAK * ratio)):
     F_pin = hub_pin_force(t_hand)
@@ -355,7 +361,6 @@ for case, t_hand in (("limit", hand_cap), ("stall", SERVO_PEAK * ratio)):
           f"bending {s_pb:.1f}, shear {F_pin/(math.pi*PIN_D**2/4):.1f} MPa")
 check("steel beside the hub hole, along the tube", (GEAR_HUB_L - PIN_D) / 2 >= LEAST_STEEL,
       f"{(GEAR_HUB_L - PIN_D)/2:.2f} each side")
-# neighbours at 90 deg: inner corners at (tip, D/2) and (D/2, tip)
 corner_gap = math.sqrt(2) * (PIN_TIP_R - PIN_D / 2)
 check("neighbouring dowel tips apart in the bore", corner_gap >= 1.0, f"{corner_gap:.2f} mm corner to corner")
 web_hub = GEAR_HUB_D / 2 * math.pi / 2 - PIN_D
@@ -368,9 +373,7 @@ free_r = PIN_TIP_R
 far_lines = y_out * (sum(hub) / 2 - EYELET_H) / (GUIDE_H - EYELET_H) + LINE_D / 2
 check("bore's middle free at the hub dowels", free_r - far_lines >= 1.0,
       f"tips {free_r:.1f} from the axis, lines to {far_lines:.2f}")
-# Assembly: drill hub and tube together 3.9; then tube to 4.02 alone, hub
-# reamed for a press. Dowel pressed from outside, crown first, flush. Held
-# along its length by the press only: push-out force OPEN.
+# Assembly: hub and tube drilled 3.9 together, tube to 4.02, hub reamed; press flush.
 
 backlash = 2 * 0.1 * math.tan(PRESSURE)
 def play_deg(p, extra=0.0):
@@ -388,7 +391,7 @@ r_m = (TUBE_OD + TUBE_ID) / 4
 I_net = I - 2 * PIN_D * TUBE_T * r_m**2
 M_b = W * (HAND_ARM + m1)
 s_b = M_b * (TUBE_OD/2) / I_net
-# twist raised by the share of the rim the four holes take (rough)
+# twist raised by the rim's holed share (rough)
 holed = math.pi * TUBE_OD / (math.pi * TUBE_OD - N_HUB_PINS * PIN_D)
 for case, t_hand, allow in (("limit", hand_cap, TUBE_ALLOW), ("stall", SERVO_PEAK * ratio, TUBE_YIELD / 2)):
     t_s = t_hand * 1000 * (TUBE_OD/2) / (2 * I) * holed
@@ -426,7 +429,7 @@ check("cradle cheeks carry the lines' couple", s_cheek <= PRINT_ALLOW,
 cheek_front = IDLER_AHEAD + AXLE_SPAN / 2 + BOSS_LEN / 2
 cheek_back = AXLE_SPAN / 2 + BOSS_LEN / 2 - IDLER_AHEAD
 seat_in = C - UP_BRG_OD / 2 - 1.5
-check("front cheek clear of the 626 seat", seat_in - cheek_front >= WALL_CLEAR,
+check("front cheek clear of the 698 seat", seat_in - cheek_front >= WALL_CLEAR,
       f"{seat_in - cheek_front:.1f} mm")
 check("front cheek clear of the horn under the boss", C - HORN_D / 2 - cheek_front >= WALL_CLEAR,
       f"horn from {C - HORN_D/2:.1f} mm ahead, cheek to {cheek_front:.1f}")
@@ -441,7 +444,6 @@ for ld in LINE_SIZES:
     dx = abs(GUIDE_END_X - lo_x)
     r = FLANGE_OD / 2
     fb_end = lo_c - math.sqrt(r * r - dx * dx) if dx < r else float("inf")
-    # straight up; square with depth is 1.10/1.11 (forearm v10 review)
     check(f"guide pin clear of the turning flange, line {ld}", fb_end - g_top >= WALL_CLEAR - EPS,
           f"flange down to {fb_end:.2f} at the pin's end, pin top {g_top:.2f}: {fb_end - g_top:.2f} mm")
     full_end = GUIDE_END_X - GUIDE_CROWN
