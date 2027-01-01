@@ -1,7 +1,9 @@
-"""The move test and the torque test of robstride_bench.py. Version 1.
-Moved out of it at its version 13 to keep it under the size limit. The
-torque test is unchanged; the move test now checks the angle reached.
-Every frame still goes through Motor.control() and its whole-frame bound.
+"""The move test and the torque test of robstride_bench.py. Version 2.
+v2: the move's question names the scale taken away and the lever
+balanced, resting level and untouched, as the hip, knee and arm headers
+ask. v1: moved out of robstride_bench at its version 13; the move checks
+the angle reached. Every frame goes through Motor.control() and its
+whole-frame bound.
 """
 import math
 import time
@@ -9,10 +11,11 @@ import time
 from robstride_bench import (Stop, log, fmt, confirm, check_scale, torque_bound,
                              stop_and_disarm, LOOP_HZ, VBUS_EVERY)
 
-VERSION = 1
+VERSION = 2
 # Move: reached within 0.05 rad (2.9 deg), 0.25 N m left at kp 5. A lever
 # held by a stop at the start is 0.3 rad off. OPEN: the real friction at
 # the output; above 0.25 N m this stops a good motor, on the safe side.
+# The lever's own weight sags it the same way, so it must be balanced.
 REACH_TOL = 0.05
 
 
@@ -27,8 +30,9 @@ def check_reached(s, want, where):
 
 
 def move_test(args, sp, m):
-    confirm("Motor clamped, lever free to swing +-%.0f deg, hands clear?"
-            % math.degrees(sp.angle_limit))
+    confirm("Motor clamped. Scale taken away. Lever balanced (within 10 g at "
+            "a 0.20 m tip), resting level, nothing touching it, free to swing "
+            "+-%.0f deg, hands clear?" % math.degrees(sp.angle_limit))
     m.vbus_ok()
     kp, kd, speed = 5.0, 0.5, 0.2
     if not (kp <= sp.kp_limit and kd <= sp.kd_limit and speed <= sp.speed_limit):

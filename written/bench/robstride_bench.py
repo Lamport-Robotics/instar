@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Shared bench code for RobStride motors (RS03 knee, RS06 hip, RS00 arm).
-Version 13. Each motor's file holds its numbers in a Spec and calls main().
-Same folder: robstride_spec v1, robstride_steps v1 (the move and
+Version 14. Each motor's file holds its numbers in a Spec and calls main().
+Same folder: robstride_spec v1, robstride_steps v2 (the move and
 torque tests), robstride_checks v5, robstride_fake v5
 (dry runs), can_adapter v3 (CANable). A mismatch stops the run unsent.
-v13: the move checks the angle reached (REACH_TOL) at the end of the far
-hold and at the end, so a lever held by a stop no longer passes; 75 ramp
-steps (int() cut 74.99 to 74); a Ctrl-C during the final stop is noted
-and the stop let finish. KEPT: a frame already in the motor asks
-tau + kd x speed until the stop lands (one step, 20 ms). In a hold that
-term brakes the lever; limit_torque and the 1.5 x reply check stand behind.
-v12: a bad frame at the clear before a stop ends the run at mode 0.
+v14 answers the v13 review: (1) the final stop has FINAL_STOP_S in all;
+a send or read that hangs is cut there and the log ends with the switch
+off line. Our Ctrl-C handler stays until exit. A Ctrl-C that cuts off the
+reason still logs it, from the exception it interrupted. (2) After each
+reply the frame now in force is bounded at the reported state; past the
+limit the stop goes out at once, not a step later. (3) Before a stop, and
+before canTimeout is read back after it, the queue is cleared until a
+clear comes back clean (up to CLEAR_TRIES), so a burst of error frames
+cannot stand in front of the replies. (4) robstride_steps is imported
+with the other files, before any port is opened.
 v10: THE FENCE IS THIS CODE: control() refuses unsent any frame whose
 tau + kp*(angle error) + kd*(speed error) at the last reported state, plus
 kp over one step at twice the speed limit, is above the torque limit.
@@ -18,6 +21,7 @@ Self test: robstride_bound_test.py
 ADAPTER (--adapter): robstride-at (RobStride USB to CAN, /dev/ttyUSB0,
 pyserial), slcan or socketcan (CANable, python-can). Wires: CAN H, CAN L,
 GND to the supply minus. Termination: see the motor file.
+The stop's time limit needs signal.setitimer (Linux, macOS).
 SOURCES: RobStride RS03, RS06, RS00 user manuals: 29-bit frames, 1 Mbps,
 bits 28-24 type, 15-8 host id or data, 7-0 motor id. AT framing is from
 open projects, NOT the maker.
@@ -30,10 +34,10 @@ import sys
 import time
 import traceback
 
-VERSION = 13
+VERSION = 14
 CHECKS_NEEDED = 5
 SPEC_NEEDED = 1
-STEPS_NEEDED = 1
+STEPS_NEEDED = 2
 
 
 try:
@@ -56,6 +60,11 @@ CAN_TIMEOUT_COUNTS = 4000
 CAN_TIMEOUT_OFF = 0
 HOST_ID = 0xFD  # my choice; the manuals require no value.
 BITRATE = 1000000        # all three manuals
+# Two stop tries with their reads take well under 1 s; 3 s leaves room
+# and is still short enough that nobody waits on a hung adapter.
+FINAL_STOP_S = 3.0
+# A clear ends at its first bad frame; 20 drain a burst.
+CLEAR_TRIES = 20
 # Wrong torque range: off by 1.67; 30 % + 20 g stops it.
 SCALE_TOL = 0.30
 SCALE_SLACK_G = 20.0
@@ -83,12 +92,18 @@ class Refused(Stop):
     pass
 
 
+class StopTimedOut(BaseException):
+    # Not an Exception: nothing but final_stop may catch it.
+    pass
+
+
 LOG = None
 T0 = time.monotonic()
 
 # Ctrl-C while the final stop is under way is noted, not raised (v13).
 STOPPING = [False]
 CTRL_C_LATE = [False]
+CAUSE_LOGGED = [False]
 
 
 def on_sigint(signum, frame):
@@ -97,6 +112,10 @@ def on_sigint(signum, frame):
         return
     STOPPING[0] = True          # a second Ctrl-C cannot cut the stop short
     raise KeyboardInterrupt
+
+
+def on_alarm(signum, frame):
+    raise StopTimedOut()
 
 
 def log(msg):
@@ -255,16 +274,28 @@ class Motor:
             raise Stop("after enable the motor reports mode %d, not run (2)" % s["mode"])
         return s
 
+    def clear_all(self):
+        # v14: clear until a clear comes back clean. Returns the last bad
+        # frame met, or None; raises if the queue never empties.
+        met = None
+        for _ in range(CLEAR_TRIES):
+            try:
+                self.bus.clear()
+                return met
+            except Stop as e:
+                met = e
+        raise Stop("queue not clear after %d clears, last: %s" % (CLEAR_TRIES, met))
+
     def stop(self, strict=True):
         # Returns only on mode 0. A bad frame at the clear cannot keep the
         # stop from going out; strict (v12) then ends the run. final_stop
         # is not strict: it is already ending the run.
-        met = None
         try:
-            self.bus.clear()
+            met = self.clear_all()
         except Stop as e:
             met = e
-            log("clear before stop met: %s. Sending the stop anyway." % e)
+        if met is not None:
+            log("clear before stop met: %s. Sending the stop anyway." % met)
         self.bus.send(self._cid(T_STOP), b"\x00" * 8)
         for _ in range(5):   # skip late frames
             s = self.feedback()
@@ -306,6 +337,11 @@ class Motor:
             raise Stop("motor speed %.2f rad/s, beyond limit" % s["vel"])
         if abs(s["tau"]) > sp.torque_limit * 1.5:
             raise Stop("motor torque %.2f N m, beyond limit" % s["tau"])
+        # v14: the frame sent stays in force; bound it at the state now.
+        now, _ = torque_bound(sp, s, angle, vel, kp, kd, tau)
+        if abs(now) > sp.torque_limit:
+            raise Stop("frame in force asks %+.2f N m at the reported state "
+                       "(%s), limit %.1f N m. Stopping now." % (now, fmt(s), sp.torque_limit))
         return s
 
     def check_vbus_running(self):
@@ -368,19 +404,24 @@ def scan(bus):
 def stop_and_disarm(m):
     s = m.stop()
     log("stopped: " + fmt(s))
+    time.sleep(REPLY_TIMEOUT_S)   # v14: late replies to the stop, then clear
+    m.clear_all()
     m.set_timeout(CAN_TIMEOUT_OFF)
     return s
 
 
-def final_stop(m):
-    # Two tries, a Ctrl-C caught too. True if one was.
+def _stop_tries(m):
     interrupted = False
     for attempt in (1, 2):
         try:
             m.stop(strict=False)
             log("motor stopped and disabled (reported mode 0)")
+            time.sleep(REPLY_TIMEOUT_S)
+            m.clear_all()
             m.set_timeout(CAN_TIMEOUT_OFF)
             return interrupted
+        except StopTimedOut:
+            raise
         except BaseException as e:
             interrupted |= isinstance(e, KeyboardInterrupt)
             log("stop try %d not confirmed: %s %s" % (attempt, type(e).__name__, e))
@@ -388,12 +429,34 @@ def final_stop(m):
     return interrupted
 
 
+def final_stop(m):
+    # Two tries inside FINAL_STOP_S. True if a Ctrl-C was caught.
+    timer = hasattr(signal, "setitimer")
+    if timer:
+        old = signal.signal(signal.SIGALRM, on_alarm)
+        signal.setitimer(signal.ITIMER_REAL, FINAL_STOP_S)
+    else:
+        log("no interval timer here: a hung send cannot be cut short")
+    try:
+        return _stop_tries(m)
+    except StopTimedOut:
+        log("the final stop did not end within %.0f s: a send or read hung. "
+            "Stop not confirmed. %s" % (FINAL_STOP_S, SWITCH_OFF))
+        return False
+    finally:
+        if timer:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, old)
+
+
 def test(args, sp, port, rc):
+    st = args.steps
     bus = Bus(port)
     m = None
     cause = None
-    STOPPING[0] = CTRL_C_LATE[0] = False
-    old_handler = signal.signal(signal.SIGINT, on_sigint)
+    STOPPING[0] = CTRL_C_LATE[0] = CAUSE_LOGGED[0] = False
+    # Kept until the program ends (v14), so a late Ctrl-C is only noted.
+    signal.signal(signal.SIGINT, on_sigint)
     log("motor model %s. mode: %s. adapter: %s"
         % (sp.name, "REAL motor on " + args.port if args.real else "DRY RUN, pretend motor",
            args.adapter or "pretend, AT frames"))
@@ -403,10 +466,6 @@ def test(args, sp, port, rc):
         % (sp.torque_limit, sp.speed_limit, sp.angle_limit, sp.current_limit,
            sp.vbus_enable_min, sp.vbus_enable_max, sp.vbus_stop))
     try:
-        import robstride_steps as st
-        if getattr(st, "VERSION", None) != STEPS_NEEDED:
-            raise Stop("robstride_steps.py is version %s, this code needs %d. "
-                       "Nothing was sent." % (getattr(st, "VERSION", "?"), STEPS_NEEDED))
         if not args.lever > 0:
             raise Stop("lever length must be above 0 m")
         ids = scan(bus)
@@ -427,8 +486,8 @@ def test(args, sp, port, rc):
 
         st.torque_test(args, sp, m, origin)
     except BaseException as e:
-        STOPPING[0] = True
         cause = e
+        STOPPING[0] = True
         raise
     finally:
         STOPPING[0] = True   # from here a Ctrl-C is noted, not raised
@@ -438,13 +497,13 @@ def test(args, sp, port, rc):
                 interrupted = final_stop(m)
         finally:
             port.close()
-            signal.signal(signal.SIGINT, old_handler)
         if CTRL_C_LATE[0]:
             log("Ctrl-C came during the final stop; the stop was let finish.")
             interrupted = True
         if interrupted and not isinstance(cause, KeyboardInterrupt):
             if cause is not None:
                 log("the test was stopping for: %s %s" % (type(cause).__name__, cause))
+                CAUSE_LOGGED[0] = True
             raise KeyboardInterrupt
 
 
@@ -483,7 +542,12 @@ def main(sp, log_prefix):
         if getattr(rc, "VERSION", None) != CHECKS_NEEDED:
             raise Stop("robstride_checks.py is version %s, this code needs %d. "
                        "Nothing was sent." % (getattr(rc, "VERSION", "?"), CHECKS_NEEDED))
-        log(rc.check_versions(args, sp, VERSION))
+        import robstride_steps as st   # v14: before any port is opened
+        if getattr(st, "VERSION", None) != STEPS_NEEDED:
+            raise Stop("robstride_steps.py is version %s, this code needs %d. "
+                       "Nothing was sent." % (getattr(st, "VERSION", "?"), STEPS_NEEDED))
+        args.steps = st
+        log(rc.check_versions(args, sp, VERSION) + ", steps v%d" % st.VERSION)
         if args.fake_can != "none" and args.adapter not in ("slcan", "socketcan"):
             raise Stop("--fake-can needs --adapter slcan or socketcan; without it "
                        "the fault would never be placed")
@@ -516,7 +580,13 @@ def main(sp, log_prefix):
     except Stop as e:
         log("STOPPED: %s" % e)
         sys.exit(1)
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as e:
+        # v14: a Ctrl-C that cut off a Stop still names it.
+        why = e.__context__
+        while why is not None and not isinstance(why, Stop):
+            why = why.__context__
+        if why is not None and not CAUSE_LOGGED[0]:
+            log("the test was stopping for: %s %s" % (type(why).__name__, why))
         log("STOPPED: Ctrl-C. If a motor was enabled and no 'motor stopped' "
             "line is above, " + SWITCH_OFF)
         sys.exit(1)

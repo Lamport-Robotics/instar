@@ -1,4 +1,4 @@
-"""CANable (or any python-can adapter) for the RobStride bench code. Version 3.
+"""CANable (or any python-can adapter) for the RobStride bench code. Version 4.
 
 robstride_bench.py was written for RobStride's own USB to CAN adapter,
 which takes "AT" serial frames (from open projects, not the maker). A
@@ -8,6 +8,21 @@ lets the same bench code talk through python-can. It looks to
 robstride_bench like a serial port carrying AT frames: each AT frame it is
 given becomes one 29-bit CAN frame, and each CAN frame that comes back is
 turned into one AT frame. Nothing in the motor protocol changes here.
+
+v4 (review of bench v13, 30 Dec: a send that never returns kept the final
+stop from ending, and no Ctrl-C could end it):
+- Every send now has a time limit, SEND_S. python-can's BusABC.send takes
+  a timeout; with None it "blocks indefinitely" (python-can docs, Bus).
+  In python-can's slcan.py, send() sets the serial port's write_timeout to
+  the timeout it is given, so None leaves a write that can wait for ever
+  on a stuck USB port. In socketcan.py, send() with None polls once (0 s)
+  and raises "Transmit buffer full" if the queue is not ready. So with a
+  number both return or raise within about that time. A send that runs
+  out of time raises; write() turns that into a Stop like any failed send,
+  and the bench code's two stop tries then end on the switch-off line.
+  OPEN: not tried on a real CANable or a real stuck port.
+- Self test: a bus that checks every send carries a number of seconds, and
+  a bus whose send raises a timeout, which must end in a Stop.
 
 v3 (review of v2, 29 Dec):
 - slcan: before python-can opens the port, this file asks the device on it
@@ -25,11 +40,6 @@ v3 (review of v2, 29 Dec):
   firmware repeats an unacknowledged frame and queues up to 28 more
   (inc/can.h, src/can.c, per the review), so a frame handed over is not a
   frame on the wire. On a dead bus the run still ends by a missing reply.
-- Self test: a recording bus that refuses any frame not 29-bit with 8
-  bytes, and checks of the arguments the bus is opened with (slcan at
-  1 Mbps, socketcan with none). The pretend bus used by --fake-can now
-  fires its fault after the motor has answered twice, not in the scan, and
-  also refuses a frame that is not 29-bit with 8 bytes.
 
 NEEDS: python-can (pip install python-can); pyserial too for slcan.
 - slcan (stock CANable firmware): --adapter slcan --port /dev/ttyACM0
@@ -57,10 +67,13 @@ The stub below is for dry runs and never touches hardware.
 """
 import time
 
-VERSION = 3
+VERSION = 4
 BITRATE = 1000000          # RobStride manuals: CAN 1 Mbps
 POLL_S = 0.01              # one wait per read; robstride_bench sets the reply timeout
 CLEAR_S = 0.05             # longest a clear drains a busy bus
+SEND_S = 0.05              # longest one send may wait. An slcan frame is about 30
+                           # characters, under 3 ms at 115200 baud, so 50 ms is
+                           # ample for a working port and short against a stop.
 DROP_LINES = 10            # frames listed one by one per clear, then a count
 PROBE_BAUD = 115200        # the rate python-can's slcan opens the port at
 PROBE_S = 1.0              # how long to wait for the answer to V
@@ -90,11 +103,12 @@ class CanPort:
         if len(d) != 8:
             raise _stop("AT frame with %d data bytes; nothing sent" % len(d))
         try:
+            # Never None: None waits for ever on a stuck slcan port.
             self.bus.send(self.Msg(arbitration_id=can_id, data=bytes(d),
-                                   is_extended_id=True))
+                                   is_extended_id=True), timeout=SEND_S)
         except Exception as e:
-            raise _stop("CAN send of id 0x%08X failed: %s: %s"
-                        % (can_id, type(e).__name__, e))
+            raise _stop("CAN send of id 0x%08X failed or took over %.2f s: %s: %s"
+                        % (can_id, SEND_S, type(e).__name__, e))
         self.sent += 1
 
     def _recv(self, timeout):
@@ -183,7 +197,9 @@ def probe_slcan(channel, serial_mod=None):
             raise _stop("pyserial is not installed (pip install pyserial); "
                         "nothing was sent")
     try:
-        s = serial_mod.Serial(channel, PROBE_BAUD, timeout=0.05)
+        # write_timeout too, so the probe cannot hang on a stuck port either
+        s = serial_mod.Serial(channel, PROBE_BAUD, timeout=0.05,
+                              write_timeout=PROBE_S)
     except Exception as e:
         raise _stop("could not open %r to ask its version: %s: %s. Nothing was sent."
                     % (channel, type(e).__name__, e))
@@ -239,8 +255,9 @@ def open_port(kind, channel, serial_mod=None):
         # (no pyserial), ValueError (bad channel), OSError: all end the run.
         raise _stop("could not open %s on %r: %s: %s. Nothing was sent."
                     % (kind, channel, type(e).__name__, e))
-    _log("opened %s on %s%s" % (kind, channel,
-         ", 1 Mbps; this reader never reports error frames" if kind == "slcan" else ""))
+    _log("opened %s on %s%s; each send limited to %.2f s"
+         % (kind, channel, ", 1 Mbps; this reader never reports error frames"
+            if kind == "slcan" else "", SEND_S))
     return CanPort(bus, can.Message, kind)
 
 
@@ -259,13 +276,16 @@ class StubBus:
     frame), 'short' (a 6-byte frame), to test that each stops the run. The
     fault comes after the motor has answered twice, so after the scan.
     A real slcan adapter never gives 'error'; it is here for socketcan.
-    Like a recording bus, it refuses a frame that is not 29-bit with 8 bytes."""
+    Like a recording bus, it refuses a frame that is not 29-bit with 8 bytes,
+    and a send with no time limit."""
 
     def __init__(self, fake_motor, fault=None):
         self.m, self.fault, self.sent, self.given = fake_motor, fault, 0, 0
 
-    def send(self, msg):
+    def send(self, msg, timeout=None):
         from robstride_bench import at_encode
+        if timeout is None:
+            raise ValueError("stub bus: send with no time limit")
         if not msg.is_extended_id or len(msg.data) != 8:
             raise ValueError("stub bus: frame not 29-bit with 8 bytes")
         self.m.write(at_encode(msg.arbitration_id, msg.data))
@@ -321,8 +341,8 @@ def _selftest():
         """A serial port that answers V with a set reply, and records writes."""
         reply, opened, written = b"", [], []
 
-        def __init__(self, port, baud, timeout=None):
-            FakeSerial.opened.append((port, baud))
+        def __init__(self, port, baud, timeout=None, write_timeout=None):
+            FakeSerial.opened.append((port, baud, write_timeout))
             self.out = b""
 
         def write(self, b):
@@ -355,14 +375,16 @@ def _selftest():
         return RecBus()
 
     class RecBus:
-        """Records each frame and refuses one that is not 29-bit with 8 bytes."""
+        """Records each frame and its time limit; refuses one that is not
+        29-bit with 8 bytes, or a send with no time limit."""
         def __init__(self):
-            self.frames = []
+            self.frames, self.limits = [], []
 
-        def send(self, m):
+        def send(self, m, timeout=None):
             if not m.is_extended_id or len(m.data) != 8:
                 raise ValueError("not 29-bit 8-byte")
             self.frames.append(m)
+            self.limits.append(timeout)
 
         def recv(self, timeout=None):
             return None
@@ -391,11 +413,15 @@ def _selftest():
     p = open_port("slcan", "/dev/x", ser)
     check("slcan opened at 1 Mbps", opened[-1] == dict(interface="slcan",
           channel="/dev/x", bitrate=1000000), repr(opened[-1]))
-    check("probe at 115200", FakeSerial.opened[-1] == ("/dev/x", 115200))
+    check("probe at 115200 with a write limit",
+          FakeSerial.opened[-1] == ("/dev/x", 115200, PROBE_S), repr(FakeSerial.opened[-1]))
     p.write(at_encode(0x02007FFD, b"\1" * 8))
     m = p.bus.frames[-1]
     check("frame 29-bit, 8 bytes, id kept", m.is_extended_id and len(m.data) == 8
           and m.arbitration_id == 0x02007FFD)
+    lim = p.bus.limits[-1]
+    check("send carries a time limit", isinstance(lim, (int, float)) and 0 < lim <= 0.1,
+          repr(lim))
     n = len(FakeSerial.opened)
     open_port("socketcan", "can0", ser)
     check("socketcan opened without bit rate", opened[-1] == dict(interface="socketcan",
@@ -403,12 +429,12 @@ def _selftest():
     check("socketcan not probed", len(FakeSerial.opened) == n)
 
     class Bus2:
-        def __init__(self, frames, fail_send=False, fail_recv=False):
+        def __init__(self, frames, fail_send=None, fail_recv=False):
             self.frames, self.fs, self.fr = list(frames), fail_send, fail_recv
 
-        def send(self, m):
+        def send(self, m, timeout=None):
             if self.fs:
-                raise OSError("No buffer space available")
+                raise self.fs
 
         def recv(self, timeout=None):
             if self.fr:
@@ -418,8 +444,15 @@ def _selftest():
         def shutdown(self):
             pass
 
+    class SerialTimeout(Exception):     # stands for a write that ran out of time
+        pass
+
     f = at_encode(0x02007FFD, b"\1" * 8)
-    expect_stop("send error", lambda: CanPort(Bus2([], fail_send=True), StubMsg).write(f), "send")
+    expect_stop("send error", lambda: CanPort(Bus2([], fail_send=OSError(
+        "No buffer space available")), StubMsg).write(f), "send")
+    pt = CanPort(Bus2([], fail_send=SerialTimeout("Write timeout")), StubMsg)
+    expect_stop("send out of time", lambda: pt.write(f), "took over")
+    check("send out of time not counted", pt.sent == 0, "%d" % pt.sent)
     expect_stop("read error", lambda: CanPort(Bus2([], fail_recv=True), StubMsg).read(17), "read failed")
     p = CanPort(Bus2([StubMsg(0x02007FFD, b"\2" * 8) for _ in range(12)]), StubMsg)
     p.inbuf = at_encode(0x02007FFD, b"\3" * 8) + b"AT"
@@ -438,6 +471,28 @@ def _selftest():
             check("bad frame mid clear", False, ": no Stop")
         except Stop:
             check("bad frame mid clear: 4 counted", p3.dropped == 4, "%d" % p3.dropped)
+
+    class Motor:                         # enough of a pretend motor for the stub bus
+        def __init__(self):
+            self.got = []
+
+        def write(self, b):
+            self.got.append(b)
+
+        def read(self, n):
+            return b""
+
+        def close(self):
+            pass
+    sm = Motor()
+    sp = stub_port(sm)
+    sp.write(f)
+    check("stub bus takes a limited send", len(sm.got) == 1)
+    try:
+        StubBus(Motor()).send(StubMsg(1, b"\0" * 8))
+        check("stub bus refuses an unlimited send", False)
+    except ValueError:
+        check("stub bus refuses an unlimited send", True)
     print("all checks pass" if ok else "SOME CHECKS FAILED")
     sys.exit(0 if ok else 1)
 
