@@ -1,16 +1,17 @@
-"""Pin and spring test piece for my finger knuckles, version 10.
+"""Pin and spring test piece for my finger knuckles, version 11.
 
 Why: a printed PAHT-CF hole's fit on a hardened dowel is on no page, so
 pins are tried in printed bars first. Bench steps: sim/pin_coupon_steps.py;
 the print file: sim/pin_coupon_scad.py, which runs these checks first.
-v10 (v9 review): ring 1.68 checked at +-0.10 in the room 1.55..1.81; test at
-least 100 % of a forearm as thick at plates 2.5..2.7, weight by table for
-105 % of the drawn one (710 g at 2.6, 1.05 x 9.94 MPa); a press cap keeps
-the jaw off a neighbour's pin end; backing hole 2.2 so the tip wall rests on
-half its 0.8. Left as is, each harmless or by design: the ring reaches
-0.13..0.18 past the tongue's tip; the next tongue has nothing behind it while
-a pin is pressed; a 4.85 pin in a 2.7 plate has 0.01 mm of room, and step 0
-stops under 1.55. The ordered pins' own page is still unread.
+v11 (v10 review): ring 1.60, eight whole 0.2 mm layers like every other
+height, checked at +-0.05 (step 0 measures it); the cap may dent up to 0.10
+and the ring is used only where ring + dent stays inside the room; weight by
+the table row at or above the measured plate, and a plate outside 2.50..2.70
+gets no weight and is not tested; backing block width checked; ring and dent
+tolerances must be above 0. Left: the cap is a plain disc with nothing to
+centre it (any place on the ring is fine, the neighbour check takes the
+whole disc); the ring reaches past the tongue's tip; the next tongue has
+nothing behind it while a pin is pressed. The ordered pins' page is unread.
 """
 
 PIN_D = 3.0            # DIN 6325 m6 nominal
@@ -39,6 +40,7 @@ MARK_GAP = 1.0              # between marks of one pocket
 MARK_DEPTH = 0.8
 MARK_Y = 7.0                # top of a pocket's marks
 GAP = 5.0                   # between bodies on the bed
+LAYER = 0.2                 # print layer every height is counted in
 
 # Tab plate: the guide pin's tab from forearm layout v10, printed flat,
 # loaded face (dimples, washer, line) up, as the cradle must be printed.
@@ -49,7 +51,7 @@ PIN_CROWN = 0.23            # crowned end; Aspen's 1.5 x 5 page agrees
 PIN_STEP = 0.59             # stepped end, scaled from Ganter; Aspen 0.5
 FRONT_MIN = 1.55            # least front for washer and loop (checked)
 TAB_T = 2.6                 # forearm tab thickness as drawn
-TAB_T_RANGE = (2.5, 2.7)    # as it may print
+TAB_T_RANGE = (2.5, 2.7)    # as it may print; outside it, not tested
 TAB_THIN = 0.8              # wall toward the tube: the tongue's tip
 TAB_THICK = 1.0             # loaded wall: each side of the tongue
 LEAST_WALL = 0.8            # my rule for any printed wall
@@ -65,14 +67,16 @@ TAB_MARK_DEPTH = 0.6
 TAB_MARK_GAP = 1.0          # between one tongue's dimples
 TAB_HANG_G = 710            # bench weight at the drawn 2.6 plate
 TEST_OVER = 1.05            # least share of the drawn forearm's edge
+SHANKS = (1.30, 1.60)       # drill shanks tried in a hole, 0.05 apart
 
 # Pressing pieces, printed with the rest.
-RING_H = 1.68               # stop ring: middle of 1.55..1.81
-RING_TOL = 0.10             # what a printed height may miss by
+RING_H = 1.60               # stop ring: eight whole layers, inside 1.55..1.81
+RING_TOL = 0.05             # what step 0 accepts; outside it, ring off
 RING_ID = 1.9               # clears the pin
 RING_OD = 3.4               # inside the narrowest tongue's 3.45
 CAP_D = 6.0                 # press cap: jaw meets it, not a neighbour
 CAP_T = 3.0
+CAP_DENT = 0.10             # most the pin's end may sink into the cap
 BACK_T = 4.0                # backing block: deeper than any back end
 BACK_HOLE = 2.2             # takes the pin's end; tip wall rests on half
 BACK_W = 10.0
@@ -223,13 +227,31 @@ def plates():
     return [round(lo + 0.05 * k, 2) for k in range(int(round((hi - lo) / 0.05)) + 1)]
 
 
-def room(pin_l, t, step=PIN_STEP):
-    return pin_l - t - step
+def row_for(t):
+    """The table row at or above a measured plate; None outside the range."""
+    lo, hi = TAB_T_RANGE
+    if t < lo - 1e-9 or t > hi + 1e-9:
+        return None
+    return min(r for r in plates() if r >= t - 1e-9)
 
 
-def front_for(pin_l, t, step=PIN_STEP, ring=RING_H):
+def grams_measured(t):
+    """Weight for a plate as measured, or None: that plate is not tested."""
+    r = row_for(t)
+    return None if r is None else grams_for(r)
+
+
+def room(pin_l, t, step=None):
+    return pin_l - t - (PIN_STEP if step is None else step)
+
+
+def front_for(pin_l, t, step=None, ring=None, dent=None):
+    """Ring used only if, with the cap dented, the step stays out."""
+    step = PIN_STEP if step is None else step
+    ring = RING_H if ring is None else ring
+    dent = CAP_DENT if dent is None else dent
     r = room(pin_l, t, step)
-    return ring if FRONT_MIN <= ring <= r else r
+    return ring if FRONT_MIN <= ring and ring + dent <= r + 1e-9 else r
 
 
 def front_need():
@@ -305,29 +327,38 @@ def jaw_window():
     return rim + 0.5, TAB_BASE - 6.0
 
 
+def whole_layers(h):
+    return abs(h / LAYER - round(h / LAYER)) < 1e-6
+
+
 def check_pin():
     """Over the pins, plates and rings the bench may have."""
     bad = []
     if front_need() > FRONT_MIN + 1e-9:
         bad.append(f"washer and loop need {front_need():.2f} in front, "
                    f"step 0 allows {FRONT_MIN}")
+    if RING_TOL <= 0 or CAP_DENT <= 0:
+        bad.append("ring tolerance and cap dent must be above 0")
     for pin_l in (TAB_PIN_L - PIN_L_TOL, TAB_PIN_L, TAB_PIN_L + PIN_L_TOL):
         for t in TAB_T_RANGE + (TAB_T,):
             for ring in (RING_H - RING_TOL, RING_H, RING_H + RING_TOL):
                 f = front_for(pin_l, t, ring=ring)
+                deepest = f + (CAP_DENT if f == ring else 0.0)
                 if f < FRONT_MIN - 1e-9:
                     bad.append(f"pin {pin_l:.2f} in plate {t}: front {f:.2f} "
                                f"under {FRONT_MIN}")
-                if pin_l - t - f < PIN_STEP - 1e-9:
+                if pin_l - t - deepest < PIN_STEP - 1e-9:
                     bad.append(f"pin {pin_l:.2f} in plate {t}: step in plate")
                 if pin_l - t - f > BACK_T - 0.5:
                     bad.append(f"pin {pin_l:.2f}: back end reaches the bench")
-    # the ring, as it may print, must be usable for the nominal pin and plate
+    # the ring as step 0 accepts it, dented, must fit the nominal pin and plate
     lo, hi = RING_H - RING_TOL, RING_H + RING_TOL
+    if not whole_layers(RING_H):
+        bad.append(f"ring {RING_H} is not whole {LAYER} mm layers")
     if lo < FRONT_MIN - 1e-9:
-        bad.append(f"ring may print {lo:.2f}, under {FRONT_MIN}")
-    if hi > room(TAB_PIN_L, TAB_T) + 1e-9:
-        bad.append(f"ring may print {hi:.2f}, over the room "
+        bad.append(f"ring may be {lo:.2f}, under {FRONT_MIN}")
+    if hi + CAP_DENT > room(TAB_PIN_L, TAB_T) + 1e-9:
+        bad.append(f"ring {hi:.2f} with a {CAP_DENT} dent is over the room "
                    f"{room(TAB_PIN_L, TAB_T):.2f}")
     lo_j, hi_j = jaw_window()
     if JAW_BACK < lo_j + JAW_WINDOW - 1e-9 or JAW_BACK > hi_j - JAW_WINDOW + 1e-9:
@@ -341,12 +372,37 @@ def check_pin():
                    f"({neighbour_gap():.2f} off)")
     if CAP_D < RING_OD + 1.0:
         bad.append("press cap does not cover the ring")
-    if CAP_T < 1.5:
-        bad.append("press cap's top not clear of a neighbour's pin end")
+    if CAP_T < 1.5 or CAP_T < 3 * CAP_DENT:
+        bad.append("press cap too thin for a neighbour's pin end or a dent")
     if BACK_HOLE < TAB_PIN + 0.5 - 1e-9:
         bad.append("backing hole grips the pin's end")
     if tip_rest() < TAB_THIN / 2 - 1e-9:
         bad.append(f"tip wall rests on {tip_rest():.2f} of {TAB_THIN}")
+    if BACK_W < BACK_HOLE + 2 * MIN_WALL or \
+            BACK_W < max(tongue_w(d) for d in TAB_HOLES) + 2 * MIN_WALL:
+        bad.append(f"backing block {BACK_W} too narrow for its hole or a tongue")
+    for h, name in ((WASHER_T, "washer"), (TAB_T, "plate"), (CAP_T, "cap"),
+                    (BACK_T, "backing block")):
+        if not whole_layers(h):
+            bad.append(f"{name} {h} is not whole {LAYER} mm layers")
+    return bad
+
+
+def check_table():
+    """Every measured plate gets 105 % from its row; outside gets nothing."""
+    bad = []
+    lo, hi = TAB_T_RANGE
+    goal = TEST_OVER * forearm_edge(TAB_T)
+    k = 0
+    while lo + 0.01 * k <= hi + 1e-9:
+        t = round(lo + 0.01 * k, 2)
+        g = grams_measured(t)
+        if g is None or test_edge(t, g) < goal - 1e-9 or hang_n(g) < need_n():
+            bad.append(f"measured plate {t}: table weight {g} short")
+        k += 1
+    for t in (round(lo - 0.01, 2), round(hi + 0.01, 2)):
+        if grams_measured(t) is not None:
+            bad.append(f"plate {t} outside the range still gets a weight")
     return bad
 
 
@@ -360,6 +416,8 @@ def check_tab():
         bad.append("tab thickness is not the forearm's 2.6")
     if not (min(TAB_HOLES) < TAB_PIN < max(TAB_HOLES)):
         bad.append("tab holes do not bracket the pin both ways")
+    if not (SHANKS[0] < min(TAB_HOLES) and SHANKS[1] >= max(TAB_HOLES)):
+        bad.append("drill shanks do not span the tab holes")
     if TAB_TONGUE_GAP < MIN_WALL:
         bad.append("tongues too close to see each tip")
     if TAB_T - TAB_MARK_DEPTH < MIN_WALL:
@@ -385,18 +443,13 @@ def check_tab():
             bad.append(f"plate {t}: loop nearer than the forearm's line")
         if test_edge(t) < forearm_edge(t) - 1e-9:
             bad.append(f"plate {t}: {TAB_HANG_G} g under a forearm as thick")
-        g = grams_for(t)
-        if test_edge(t, g) < TEST_OVER * forearm_edge(TAB_T) - 1e-9:
-            bad.append(f"plate {t}: table weight {g} g short")
-        if hang_n(g) < need_n():
-            bad.append(f"plate {t}: table weight under the pin's share")
     if grams_for(TAB_T) > TAB_HANG_G:
         bad.append(f"drawn plate needs {grams_for(TAB_T)} g, over {TAB_HANG_G}")
     if WASHER_ID <= TAB_PIN or (WASHER_OD - WASHER_ID) / 2 < MIN_WALL:
         bad.append("washer hole or wall wrong")
-    if WASHER_T < 3 * 0.2 - 1e-9:
+    if WASHER_T < 3 * LAYER - 1e-9:
         bad.append("washer under three 0.2 mm layers")
-    return bad + check_pin()
+    return bad + check_table() + check_pin()
 
 
 def check():
@@ -486,10 +539,10 @@ if __name__ == "__main__":
                   max(0.0, (TAB_PIN - d) / d * 100)))
     print("jaws %.1f back from the base's edge, window %.2f..%.2f" % (
         JAW_BACK, lo, hi))
-    print("front needed %.2f (rule %.2f); stop ring %.2f +- %.2f; room for "
-          "pin %.2f in plate %.1f: %.2f" % (
-              front_need(), FRONT_MIN, RING_H, RING_TOL, TAB_PIN_L, TAB_T,
-              room(TAB_PIN_L, TAB_T)))
+    print("front needed %.2f (rule %.2f); stop ring %.2f +- %.2f, cap dent up "
+          "to %.2f; room for pin %.2f in plate %.1f: %.2f" % (
+              front_need(), FRONT_MIN, RING_H, RING_TOL, CAP_DENT, TAB_PIN_L,
+              TAB_T, room(TAB_PIN_L, TAB_T)))
     for pin_l in (TAB_PIN_L - PIN_L_TOL, TAB_PIN_L, TAB_PIN_L + PIN_L_TOL):
         print("  pin %.2f: " % pin_l + ", ".join(
             "plate %.1f front %.2f%s back %.2f" % (
@@ -498,14 +551,17 @@ if __name__ == "__main__":
                 pin_l - t - front_for(pin_l, t))
             for t in TAB_T_RANGE + (TAB_T,)))
     print("press cap %.1f across, %.1f thick; neighbour's pin edge %.2f off; "
-          "backing hole %.1f, tip wall rests on %.2f of %.1f" % (
-              CAP_D, CAP_T, neighbour_gap(), BACK_HOLE, tip_rest(), TAB_THIN))
+          "backing hole %.1f in a %.0f block, tip wall rests on %.2f of %.1f" % (
+              CAP_D, CAP_T, neighbour_gap(), BACK_HOLE, BACK_W, tip_rest(),
+              TAB_THIN))
     fn = forearm_edge(TAB_T)
     fb = edge_pressure(need_n(), forearm_lever())[1]
     print("forearm as drawn: %.3f N on the pin, lever %.3f mm: %.2f / %.2f MPa "
           "(front / back face)" % (need_n(), forearm_lever(), fn, fb))
-    print("weight table by measured plate (at least %.0f %% of the drawn "
-          "forearm, %.2f MPa):" % (100 * TEST_OVER, TEST_OVER * fn))
+    print("weight table (at least %.0f %% of the drawn forearm, %.2f MPa). "
+          "Take the row at or above the measured plate; a plate under %.2f "
+          "or over %.2f is not tested:" % (100 * TEST_OVER, TEST_OVER * fn,
+                                          TAB_T_RANGE[0], TAB_T_RANGE[1]))
     for t in plates():
         g = grams_for(t)
         print("  plate %.2f: hang %d g -> %.2f MPa; %d g is %.1f %% of the "

@@ -1,8 +1,24 @@
-"""Writes pin_coupon.scad from sim/pin_coupon.py version 10.
+"""Writes pin_coupon.scad from sim/pin_coupon.py, version 10 or later.
 
-Split out of that file at version 10 to keep it under the size limit. It
-runs the checks there first and writes nothing if any fails.
+Version 2 answers the v10 review of the writer:
+- the whole text is built before any file is opened, so a pin_coupon.py
+  that lacks a figure leaves no empty print file;
+- the print file goes beside this script, not into the folder the command
+  is run from;
+- when a check fails, or the text cannot be built, an older pin_coupon.scad
+  beside this script is deleted, so the folder never holds a print file
+  that the checks beside it do not pass;
+- the first line no longer names a version typed here; it names the file
+  the figures came from and the ring height used.
+It runs the checks first and writes nothing if any fails.
 """
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "pin_coupon.scad")
+sys.path.insert(0, HERE)  # read the checks beside this file, not elsewhere
+
 from pin_coupon import *  # noqa: F401,F403  figures and checks, one source
 from pin_coupon import check
 
@@ -36,7 +52,8 @@ def ring_scad(c, od, idia, h, label):
     return [f"// {label}",
             f"translate([{c[0]:.2f},{c[1]:.2f},0]) difference() {{",
             f"  cylinder(d={od},h={h});",
-            f"  translate([0,0,-1]) cylinder(d={idia},h={h + 2});", "}"]
+            f"  translate([0,0,-1]) cylinder(d={idia},h={round(h + 2, 4)});",
+            "}"]
 
 
 def tab_scad():
@@ -78,7 +95,9 @@ def tab_scad():
 
 
 def scad():
-    out = ["// pin_coupon.scad, written by sim/pin_coupon.py v10", "$fn=96;"]
+    out = ["// pin_coupon.scad, written by sim/pin_coupon_scad.py v2 from the"
+           f" figures of pin_coupon.py beside it (stop ring {RING_H} mm)",
+           "$fn=96;"]
     labels = {"bar A": "bar A: hole axis horizontal, printed flat",
               "bar B": "bar B: hole axis vertical, stands on a mouth face"}
     for name, upright, y0 in bar_places():
@@ -106,11 +125,26 @@ def scad():
     return "\n".join(out) + "\n"
 
 
+def drop_old(why):
+    """Delete a print file the checks beside it no longer stand behind."""
+    if os.path.exists(OUT):
+        os.remove(OUT)
+        why += " An older pin_coupon.scad beside this file was deleted."
+    print(why)
+    raise SystemExit(1)
+
+
 if __name__ == "__main__":
     bad = check()
     if bad:
-        print("FAIL, no print file: " + "; ".join(bad))
-        raise SystemExit(1)
-    with open("pin_coupon.scad", "w") as f:
-        f.write(scad())
-    print("pin_coupon.scad written")
+        drop_old("FAIL, no print file: " + "; ".join(bad))
+    try:
+        text = scad()  # built whole before any file is opened
+    except (NameError, AttributeError, TypeError) as e:
+        drop_old("FAIL, no print file: pin_coupon.py beside this file is too "
+                 f"old or lacks a figure ({e}). It must be version 10 or later.")
+    tmp = OUT + ".part"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, OUT)  # never a half-written print file under the real name
+    print(f"pin_coupon.scad written to {HERE}")
