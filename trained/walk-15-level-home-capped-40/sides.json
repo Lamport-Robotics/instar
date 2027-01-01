@@ -1,0 +1,696 @@
+{
+ "mujoco": "3.17.0",
+ "knees_and_ankles_held_to": 0.4,
+ "courses": [
+  {
+   "course": "0.15 there and back at 0.225",
+   "fell_at_s": null,
+   "forward_m": 2.743,
+   "steps": 2,
+   "stride_m": null,
+   "touched_s": {
+    "hand_l+thigh_l": 12.756
+   },
+   "target_moves_whole_course": {
+    "mean_rad": 0.148,
+    "p99_rad": 0.374,
+    "most_rad": 0.393,
+    "share_of_gentle_paid": 0.344,
+    "past_0.1_rad": 0.667,
+    "most_often_furthest": [
+     [
+      "ankle_roll_l",
+      0.42
+     ],
+     [
+      "ankle_pitch_l",
+      0.26
+     ],
+     [
+      "ankle_pitch_r",
+      0.11
+     ]
+    ]
+   },
+   "walking_from_s": 2.667,
+   "walking_to_s": 14.0,
+   "speed_mps": null,
+   "target_moves_walking": {
+    "mean_rad": 0.215,
+    "p99_rad": 0.377,
+    "most_rad": 0.387,
+    "share_of_gentle_paid": 0.038,
+    "past_0.1_rad": 0.998,
+    "most_often_furthest": [
+     [
+      "ankle_pitch_l",
+      0.37
+     ],
+     [
+      "ankle_roll_l",
+      0.25
+     ],
+     [
+      "ankle_pitch_r",
+      0.16
+     ]
+    ]
+   },
+   "swing_deg": {
+    "hip_pitch_l": [
+     3.9,
+     3.2
+    ],
+    "hip_pitch_r": [
+     4.4,
+     4.0
+    ],
+    "shoulder_pitch_l": [
+     1.0,
+     0.8
+    ],
+    "shoulder_pitch_r": [
+     2.0,
+     1.7
+    ],
+    "knee_l": [
+     8.4,
+     7.6
+    ],
+    "knee_r": [
+     9.7,
+     9.0
+    ],
+    "hip_roll_l": [
+     1.4,
+     1.2
+    ],
+    "hip_roll_r": [
+     1.4,
+     1.2
+    ],
+    "hip_yaw_l": [
+     3.0,
+     2.6
+    ],
+    "hip_yaw_r": [
+     2.0,
+     1.6
+    ],
+    "waist": [
+     1.8,
+     1.7
+    ]
+   },
+   "arm_with_own_leg": {
+    "left": 0.9,
+    "right": -0.26
+   },
+   "arm_with_other_leg": {
+    "left": -0.75,
+    "right": 0.06
+   },
+   "waist_mean_from_pose_deg": 0.63,
+   "feet": {
+    "left": {
+     "came_down": 1,
+     "per_second": 0.09,
+     "share_of_time_down": 0.998,
+     "between_landings_s": {
+      "median": null,
+      "least": null,
+      "most": null,
+      "under_half_a_period": 0
+     },
+     "in_the_air_s": {
+      "times": 1,
+      "median": 0.02,
+      "most": 0.02,
+      "of_one_decision": 1
+     }
+    },
+    "right": {
+     "came_down": 0,
+     "per_second": 0.0,
+     "share_of_time_down": 1.0,
+     "between_landings_s": {
+      "median": null,
+      "least": null,
+      "most": null,
+      "under_half_a_period": 0
+     },
+     "in_the_air_s": {
+      "times": 0,
+      "median": null,
+      "most": null,
+      "of_one_decision": 0
+     }
+    }
+   },
+   "share_of_peak_walking": {
+    "hip_yaw": {
+     "mean": 0.069,
+     "top_tick": 0.497,
+     "outside_first_ticks": 0.273,
+     "p99_outside_first": 0.233,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5666,
+     "left_top": 0.497,
+     "right_top": 0.422
+    },
+    "hip_roll": {
+     "mean": 0.07,
+     "top_tick": 0.266,
+     "outside_first_ticks": 0.236,
+     "p99_outside_first": 0.2,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5666,
+     "left_top": 0.259,
+     "right_top": 0.266
+    },
+    "hip_pitch": {
+     "mean": 0.14,
+     "top_tick": 0.467,
+     "outside_first_ticks": 0.464,
+     "p99_outside_first": 0.375,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5666,
+     "left_top": 0.464,
+     "right_top": 0.467
+    },
+    "waist": {
+     "mean": 0.064,
+     "top_tick": 0.284,
+     "outside_first_ticks": 0.284,
+     "p99_outside_first": 0.223,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5666,
+     "left_top": 0.284,
+     "right_top": 0.284
+    },
+    "shoulder_pitch": {
+     "mean": 0.071,
+     "top_tick": 0.189,
+     "outside_first_ticks": 0.189,
+     "p99_outside_first": 0.174,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5666,
+     "left_top": 0.189,
+     "right_top": 0.17
+    }
+   }
+  },
+  {
+   "course": "0.30 there and back at 0.225",
+   "fell_at_s": null,
+   "forward_m": 4.337,
+   "steps": 109,
+   "stride_m": 0.074,
+   "touched_s": {
+    "hand_l+thigh_l": 10.622
+   },
+   "target_moves_whole_course": {
+    "mean_rad": 0.182,
+    "p99_rad": 0.516,
+    "most_rad": 0.595,
+    "share_of_gentle_paid": 0.313,
+    "past_0.1_rad": 0.703,
+    "most_often_furthest": [
+     [
+      "ankle_roll_l",
+      0.21
+     ],
+     [
+      "ankle_pitch_l",
+      0.2
+     ],
+     [
+      "shoulder_roll_r",
+      0.16
+     ]
+    ]
+   },
+   "walking_from_s": 3.333,
+   "walking_to_s": 14.0,
+   "speed_mps": null,
+   "target_moves_walking": {
+    "mean_rad": 0.263,
+    "p99_rad": 0.536,
+    "most_rad": 0.595,
+    "share_of_gentle_paid": 0.028,
+    "past_0.1_rad": 1.0,
+    "most_often_furthest": [
+     [
+      "ankle_pitch_l",
+      0.26
+     ],
+     [
+      "ankle_roll_l",
+      0.26
+     ],
+     [
+      "knee_r",
+      0.17
+     ]
+    ]
+   },
+   "swing_deg": {
+    "hip_pitch_l": [
+     7.7,
+     7.0
+    ],
+    "hip_pitch_r": [
+     7.0,
+     5.6
+    ],
+    "shoulder_pitch_l": [
+     1.6,
+     1.2
+    ],
+    "shoulder_pitch_r": [
+     2.9,
+     2.0
+    ],
+    "knee_l": [
+     15.3,
+     13.3
+    ],
+    "knee_r": [
+     15.2,
+     13.6
+    ],
+    "hip_roll_l": [
+     2.3,
+     1.7
+    ],
+    "hip_roll_r": [
+     1.7,
+     1.4
+    ],
+    "hip_yaw_l": [
+     6.6,
+     5.8
+    ],
+    "hip_yaw_r": [
+     4.3,
+     3.5
+    ],
+    "waist": [
+     2.8,
+     2.5
+    ]
+   },
+   "arm_with_own_leg": {
+    "left": 0.39,
+    "right": -0.17
+   },
+   "arm_with_other_leg": {
+    "left": -0.63,
+    "right": -0.01
+   },
+   "waist_mean_from_pose_deg": 0.71,
+   "feet": {
+    "left": {
+     "came_down": 30,
+     "per_second": 2.81,
+     "share_of_time_down": 0.914,
+     "between_landings_s": {
+      "median": 0.52,
+      "least": 0.12,
+      "most": 0.54,
+      "under_half_a_period": 13
+     },
+     "in_the_air_s": {
+      "times": 31,
+      "median": 0.02,
+      "most": 0.04,
+      "of_one_decision": 16
+     }
+    },
+    "right": {
+     "came_down": 64,
+     "per_second": 6.0,
+     "share_of_time_down": 0.856,
+     "between_landings_s": {
+      "median": 0.14,
+      "least": 0.12,
+      "most": 0.42,
+      "under_half_a_period": 61
+     },
+     "in_the_air_s": {
+      "times": 64,
+      "median": 0.02,
+      "most": 0.04,
+      "of_one_decision": 51
+     }
+    }
+   },
+   "share_of_peak_walking": {
+    "hip_yaw": {
+     "mean": 0.086,
+     "top_tick": 0.901,
+     "outside_first_ticks": 0.563,
+     "p99_outside_first": 0.346,
+     "ticks_past_half_outside_first": 2,
+     "ticks_past_0.8": 3,
+     "ticks_at_peak": 0,
+     "of_ticks": 5333,
+     "left_top": 0.901,
+     "right_top": 0.788
+    },
+    "hip_roll": {
+     "mean": 0.065,
+     "top_tick": 0.41,
+     "outside_first_ticks": 0.314,
+     "p99_outside_first": 0.262,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5333,
+     "left_top": 0.41,
+     "right_top": 0.261
+    },
+    "hip_pitch": {
+     "mean": 0.181,
+     "top_tick": 0.723,
+     "outside_first_ticks": 0.589,
+     "p99_outside_first": 0.494,
+     "ticks_past_half_outside_first": 43,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5333,
+     "left_top": 0.589,
+     "right_top": 0.723
+    },
+    "waist": {
+     "mean": 0.086,
+     "top_tick": 0.436,
+     "outside_first_ticks": 0.386,
+     "p99_outside_first": 0.253,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5333,
+     "left_top": 0.436,
+     "right_top": 0.436
+    },
+    "shoulder_pitch": {
+     "mean": 0.087,
+     "top_tick": 0.313,
+     "outside_first_ticks": 0.313,
+     "p99_outside_first": 0.269,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5333,
+     "left_top": 0.313,
+     "right_top": 0.194
+    }
+   }
+  },
+  {
+   "course": "0.45 there and back at 0.225",
+   "fell_at_s": null,
+   "forward_m": 6.002,
+   "steps": 128,
+   "stride_m": 0.091,
+   "touched_s": {
+    "hand_l+thigh_l": 9.632
+   },
+   "target_moves_whole_course": {
+    "mean_rad": 0.206,
+    "p99_rad": 0.624,
+    "most_rad": 0.66,
+    "share_of_gentle_paid": 0.277,
+    "past_0.1_rad": 0.732,
+    "most_often_furthest": [
+     [
+      "ankle_pitch_l",
+      0.21
+     ],
+     [
+      "ankle_roll_l",
+      0.19
+     ],
+     [
+      "shoulder_roll_r",
+      0.14
+     ]
+    ]
+   },
+   "walking_from_s": 4.0,
+   "walking_to_s": 14.0,
+   "speed_mps": null,
+   "target_moves_walking": {
+    "mean_rad": 0.29,
+    "p99_rad": 0.629,
+    "most_rad": 0.657,
+    "share_of_gentle_paid": 0.021,
+    "past_0.1_rad": 0.996,
+    "most_often_furthest": [
+     [
+      "ankle_pitch_l",
+      0.28
+     ],
+     [
+      "ankle_roll_l",
+      0.21
+     ],
+     [
+      "ankle_pitch_r",
+      0.16
+     ]
+    ]
+   },
+   "swing_deg": {
+    "hip_pitch_l": [
+     11.2,
+     9.1
+    ],
+    "hip_pitch_r": [
+     8.4,
+     7.1
+    ],
+    "shoulder_pitch_l": [
+     3.4,
+     2.3
+    ],
+    "shoulder_pitch_r": [
+     3.6,
+     2.4
+    ],
+    "knee_l": [
+     20.1,
+     18.2
+    ],
+    "knee_r": [
+     18.4,
+     16.8
+    ],
+    "hip_roll_l": [
+     2.7,
+     2.4
+    ],
+    "hip_roll_r": [
+     2.4,
+     1.7
+    ],
+    "hip_yaw_l": [
+     11.0,
+     9.3
+    ],
+    "hip_yaw_r": [
+     7.1,
+     5.9
+    ],
+    "waist": [
+     3.6,
+     3.0
+    ]
+   },
+   "arm_with_own_leg": {
+    "left": -0.11,
+    "right": -0.25
+   },
+   "arm_with_other_leg": {
+    "left": -0.21,
+    "right": 0.09
+   },
+   "waist_mean_from_pose_deg": 0.82,
+   "feet": {
+    "left": {
+     "came_down": 39,
+     "per_second": 3.9,
+     "share_of_time_down": 0.86,
+     "between_landings_s": {
+      "median": 0.16,
+      "least": 0.12,
+      "most": 0.48,
+      "under_half_a_period": 26
+     },
+     "in_the_air_s": {
+      "times": 39,
+      "median": 0.04,
+      "most": 0.06,
+      "of_one_decision": 16
+     }
+    },
+    "right": {
+     "came_down": 60,
+     "per_second": 6.0,
+     "share_of_time_down": 0.784,
+     "between_landings_s": {
+      "median": 0.16,
+      "least": 0.14,
+      "most": 0.3,
+      "under_half_a_period": 59
+     },
+     "in_the_air_s": {
+      "times": 60,
+      "median": 0.04,
+      "most": 0.04,
+      "of_one_decision": 12
+     }
+    }
+   },
+   "share_of_peak_walking": {
+    "hip_yaw": {
+     "mean": 0.104,
+     "top_tick": 1.0,
+     "outside_first_ticks": 0.611,
+     "p99_outside_first": 0.405,
+     "ticks_past_half_outside_first": 8,
+     "ticks_past_0.8": 103,
+     "ticks_at_peak": 46,
+     "of_ticks": 5000,
+     "left_top": 1.0,
+     "right_top": 1.0
+    },
+    "hip_roll": {
+     "mean": 0.09,
+     "top_tick": 0.579,
+     "outside_first_ticks": 0.457,
+     "p99_outside_first": 0.321,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5000,
+     "left_top": 0.579,
+     "right_top": 0.287
+    },
+    "hip_pitch": {
+     "mean": 0.21,
+     "top_tick": 0.999,
+     "outside_first_ticks": 0.721,
+     "p99_outside_first": 0.596,
+     "ticks_past_half_outside_first": 196,
+     "ticks_past_0.8": 11,
+     "ticks_at_peak": 0,
+     "of_ticks": 5000,
+     "left_top": 0.761,
+     "right_top": 0.999
+    },
+    "waist": {
+     "mean": 0.094,
+     "top_tick": 0.556,
+     "outside_first_ticks": 0.51,
+     "p99_outside_first": 0.305,
+     "ticks_past_half_outside_first": 1,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5000,
+     "left_top": 0.556,
+     "right_top": 0.556
+    },
+    "shoulder_pitch": {
+     "mean": 0.102,
+     "top_tick": 0.388,
+     "outside_first_ticks": 0.372,
+     "p99_outside_first": 0.321,
+     "ticks_past_half_outside_first": 0,
+     "ticks_past_0.8": 0,
+     "ticks_at_peak": 0,
+     "of_ticks": 5000,
+     "left_top": 0.388,
+     "right_top": 0.188
+    }
+   }
+  },
+  {
+   "course": "stands 20 s",
+   "fell_at_s": null,
+   "forward_m": -0.015,
+   "steps": 0,
+   "stride_m": null,
+   "touched_s": {
+    "hand_l+thigh_l": 18.896
+   },
+   "target_moves_whole_course": {
+    "mean_rad": 0.006,
+    "p99_rad": 0.046,
+    "most_rad": 0.341,
+    "share_of_gentle_paid": 0.991,
+    "past_0.1_rad": 0.005,
+    "most_often_furthest": [
+     [
+      "shoulder_roll_r",
+      0.54
+     ],
+     [
+      "ankle_roll_r",
+      0.28
+     ],
+     [
+      "ankle_roll_l",
+      0.14
+     ]
+    ]
+   },
+   "share_of_peak_standing": {
+    "hip_yaw": {
+     "top_tick": 0.671,
+     "at_s": 0.02,
+     "on": "hip_yaw_l",
+     "ticks_past_half": 1,
+     "after_first_second_top": 0.049,
+     "after_first_second_mean": [
+      0.015,
+      0.012
+     ]
+    },
+    "hip_roll": {
+     "top_tick": 0.747,
+     "at_s": 0.002,
+     "on": "hip_roll_l",
+     "ticks_past_half": 31,
+     "after_first_second_top": 0.332,
+     "after_first_second_mean": [
+      0.034,
+      0.094
+     ]
+    },
+    "hip_pitch": {
+     "top_tick": 0.324,
+     "at_s": 0.02,
+     "on": "hip_pitch_l",
+     "ticks_past_half": 0,
+     "after_first_second_top": 0.112,
+     "after_first_second_mean": [
+      0.038,
+      0.037
+     ]
+    }
+   }
+  }
+ ]
+}
